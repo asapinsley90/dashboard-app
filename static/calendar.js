@@ -229,7 +229,7 @@ function buildCalBody(mini) {
       const maxShow = mini?1:3;
       g += `<div class="cal-month-day ${isToday?'today':''}" onclick="if(event.target.closest('[data-record-link]')) return; openDayView('${ds}',event.currentTarget.closest('[id]')?.id,${mini})">
         <div class="cal-month-num">${day}</div>
-        ${dayEvs.slice(0,maxShow).map(e=>`<div class="cal-ev ${evClass(e)}" data-record-link data-area-id="${e.areaId}" data-record-id="${e.id}">${e.title}</div>`).join('')}
+        ${dayEvs.slice(0,maxShow).map(e=>`<div class="cal-ev ${evClass(e)}" data-record-link data-area-id="${e.areaId}" data-record-id="${e.id}">${escapeHtml(e.title)}</div>`).join('')}
         ${dayEvs.length>maxShow?`<div style="font-size:9px;color:var(--dim)">+${dayEvs.length-maxShow} more</div>`:''}
       </div>`;
     }
@@ -257,7 +257,7 @@ function buildCalBody(mini) {
         const ds = d.toISOString().split('T')[0];
         const hEvs = events.filter(e=>e.fields.date===ds&&e.fields.time&&Math.floor((eventStartMins(e) ?? -1)/60)===h);
         g += `<div class="cal-week-cell" onclick="if(event.target.closest('[data-record-link]')) return; openQAdd('${ds}','${String(h).padStart(2,'0')}:00')">
-          ${hEvs.map(e=>`<div class="cal-week-event ${evClass(e)}" style="${eventRenderStyle(e,h,40)}" data-record-link data-area-id="${e.areaId}" data-record-id="${e.id}">${e.fields.time?.slice(0,5)||''}${e.fields.endTime ? '–' + e.fields.endTime.slice(0,5) : ''} ${e.title}</div>`).join('')}
+          ${hEvs.map(e=>`<div class="cal-week-event ${evClass(e)}" style="${eventRenderStyle(e,h,40)}" data-record-link data-area-id="${e.areaId}" data-record-id="${e.id}">${e.fields.time?.slice(0,5)||''}${e.fields.endTime ? '–' + e.fields.endTime.slice(0,5) : ''} ${escapeHtml(e.title)}</div>`).join('')}
         </div>`;
       }
     });
@@ -275,7 +275,7 @@ function buildCalBody(mini) {
       g += `<div class="cal-day-row">
         <div class="cal-day-label">${label}</div>
         <div class="cal-day-slot" onclick="if(event.target.closest('[data-record-link]')) return; openQAdd('${ds}','${String(h).padStart(2,'0')}:00')">
-          ${hEvs.map(e=>`<div class="cal-day-event ${evClass(e)}" style="${eventRenderStyle(e,h,44)}" data-record-link data-area-id="${e.areaId}" data-record-id="${e.id}">${e.fields.time?.slice(0,5)||''}${e.fields.endTime ? '–' + e.fields.endTime.slice(0,5) : ''} ${e.title}</div>`).join('')}
+          ${hEvs.map(e=>`<div class="cal-day-event ${evClass(e)}" style="${eventRenderStyle(e,h,44)}" data-record-link data-area-id="${e.areaId}" data-record-id="${e.id}">${e.fields.time?.slice(0,5)||''}${e.fields.endTime ? '–' + e.fields.endTime.slice(0,5) : ''} ${escapeHtml(e.title)}</div>`).join('')}
         </div>
       </div>`;
     });
@@ -361,7 +361,7 @@ function renderTriCalPanel(containerId, mode) {
         const hEvs=events.filter(e=>e.fields.date===ds&&e.fields.time&&Math.floor((eventStartMins(e) ?? -1)/60)===h);
         g+=`<div class="cal-day-row"><div class="cal-day-label">${label}</div>
           <div class="cal-day-slot" onclick="if(event.target.closest('[data-record-link]')) return; openQAdd('${ds}','${String(h).padStart(2,'0')}:00')">
-            ${hEvs.map(e=>`<div class="cal-day-event ${evClass(e)}" style="${eventRenderStyle(e,h,44)}" data-record-link data-area-id="${e.areaId}" data-record-id="${e.id}">${e.fields.time?.slice(0,5)||''}${e.fields.endTime ? '–' + e.fields.endTime.slice(0,5) : ''} ${e.title}</div>`).join('')}
+            ${hEvs.map(e=>`<div class="cal-day-event ${evClass(e)}" style="${eventRenderStyle(e,h,44)}" data-record-link data-area-id="${e.areaId}" data-record-id="${e.id}">${e.fields.time?.slice(0,5)||''}${e.fields.endTime ? '–' + e.fields.endTime.slice(0,5) : ''} ${escapeHtml(e.title)}</div>`).join('')}
           </div></div>`;
       });
       return g+'</div>';
@@ -375,7 +375,7 @@ function renderTriCalPanel(containerId, mode) {
       Array.from({length:18},(_,i)=>i+6).forEach(h=>{
         const label=h<12?`${h}a`:h===12?'12p':`${h-12}p`;
         g+=`<div class="cal-week-hour-label">${label}</div>`;
-        for(let i=0;i<7;i++){const d=new Date(mon);d.setDate(mon.getDate()+i);const ds=d.toISOString().split('T')[0];const hEvs=events.filter(e=>e.fields.date===ds&&e.fields.time&&Math.floor((eventStartMins(e) ?? -1)/60)===h);g+=`<div class="cal-week-cell" onclick="if(event.target.closest('[data-record-link]')) return; openQAdd('${ds}','${String(h).padStart(2,'0')}:00')">${hEvs.map(e=>`<div class="cal-week-event ${evClass(e)}" style="${eventRenderStyle(e,h,40)}" data-record-link data-area-id="${e.areaId}" data-record-id="${e.id}">${e.fields.time?.slice(0,5)||''}${e.fields.endTime ? '–' + e.fields.endTime.slice(0,5) : ''} ${e.title}</div>`).join('')}</div>`;}
+        for(let i=0;i<7;i++){const d=new Date(mon);d.setDate(mon.getDate()+i);const ds=d.toISOString().split('T')[0];const hEvs=events.filter(e=>e.fields.date===ds&&e.fields.time&&Math.floor((eventStartMins(e) ?? -1)/60)===h);g+=`<div class="cal-week-cell" onclick="if(event.target.closest('[data-record-link]')) return; openQAdd('${ds}','${String(h).padStart(2,'0')}:00')">${hEvs.map(e=>`<div class="cal-week-event ${evClass(e)}" style="${eventRenderStyle(e,h,40)}" data-record-link data-area-id="${e.areaId}" data-record-id="${e.id}">${e.fields.time?.slice(0,5)||''}${e.fields.endTime ? '–' + e.fields.endTime.slice(0,5) : ''} ${escapeHtml(e.title)}</div>`).join('')}</div>`;}
       });
       return g+'</div></div>';
     }
@@ -391,7 +391,7 @@ function renderTriCalPanel(containerId, mode) {
       const isToday=ds===todayStr;const dayEvs=events.filter(e=>e.fields.date===ds);
       g+=`<div class="cal-month-day ${isToday?'today':''}" onclick="if(event.target.closest('[data-record-link]')) return; triCalDayClick('${ds}','cal-day-panel')">
         <div class="cal-month-num">${day}</div>
-        ${dayEvs.slice(0,2).map(e=>`<div class="cal-ev ${evClass(e)}" data-record-link data-area-id="${e.areaId}" data-record-id="${e.id}">${e.title}</div>`).join('')}
+        ${dayEvs.slice(0,2).map(e=>`<div class="cal-ev ${evClass(e)}" data-record-link data-area-id="${e.areaId}" data-record-id="${e.id}">${escapeHtml(e.title)}</div>`).join('')}
         ${dayEvs.length>2?`<div style="font-size:9px;color:var(--dim)">+${dayEvs.length-2} more</div>`:''}
       </div>`;
     }
@@ -479,7 +479,7 @@ function openQAdd(date, hour) {
   let box = document.getElementById('qadd-box');
   if (!box) {
     const ov = document.createElement('div'); ov.className='qadd-overlay'; ov.id='qadd-overlay';
-    const areaOptions = DB.areas.map(a=>`<option value="${a.id}">${a.title}</option>`).join('');
+    const areaOptions = DB.areas.map(a=>`<option value="${a.id}">${escapeHtml(a.title)}</option>`).join('');
     ov.innerHTML=`<div class="qadd-box" id="qadd-box">
       <button class="qadd-close" onclick="closeQAdd()">&#x00D7;</button>
       <div class="qadd-label" id="qadd-label" style="cursor:pointer" onclick="openQAddDateEdit()" title="Click to change date"></div>
@@ -579,9 +579,9 @@ async function confirmQAdd() {
   if (!title) return;
   const time = to24Hour(document.getElementById('qadd-time-h')?.value, document.getElementById('qadd-time-m')?.value, document.getElementById('qadd-time-ap')?.value);
   const endTime = to24Hour(document.getElementById('qadd-endtime-h')?.value, document.getElementById('qadd-endtime-m')?.value, document.getElementById('qadd-endtime-ap')?.value);
-  const areaId = document.getElementById('qadd-area')?.value || DB.areas[0]?.id || 'area-jobs';
+  const areaId = document.getElementById('qadd-area')?.value || liveAreas()[0]?.id;
   const area = DB.areas.find(a=>a.id===areaId);
-  const category = area?.id === 'area-jobs' ? 'job' : area?.id === 'area-health' ? 'health' : 'other';
+  const category = { jobs: 'job', health: 'health' }[areaKind(area)] || 'other';
   const ev = await api('POST', '/api/records', {
     type:'event', areaId, title, status:'upcoming', priority:2,
     fields:{ date:qAddDate, time, endTime, location:'', link:'', category, notes:'' },

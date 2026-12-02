@@ -232,7 +232,7 @@ function openWidgetsModal(recordId) {
       <div class="widget-toggle-grid">${defs.map(d => `
         <div class="widget-toggle${active.has(d.id) ? ' active' : ''}" onclick="toggleWidgetActive('${recordId}','${d.id}',this)">
           <span style="font-size:32px">${d.icon}</span>
-          <span class="widget-toggle-label">${d.label}</span>
+          <span class="widget-toggle-label">${escapeHtml(d.label)}</span>
           <span class="widget-toggle-dot"></span>
         </div>`).join('')}
       </div>
@@ -260,7 +260,7 @@ function openWidgetsModal(recordId) {
         <div class="widget-toggle-grid" style="margin-bottom:8px">${widgets.map(d => `
           <div class="widget-toggle${active.has(d.id) ? ' active' : ''}" onclick="toggleWidgetActive('${recordId}','${d.id}',this)">
             <span style="font-size:28px">${d.icon}</span>
-            <span class="widget-toggle-label">${d.label}</span>
+            <span class="widget-toggle-label">${escapeHtml(d.label)}</span>
             <span class="widget-toggle-dot"></span>
           </div>`).join('')}
         </div>
@@ -273,7 +273,7 @@ function openWidgetsModal(recordId) {
     ? `<div style="margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--border1)">
         <div style="font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;margin-bottom:8px">Active</div>
         <div style="display:flex;flex-wrap:wrap;gap:6px">${activeWidgetPills.map(d =>
-          `<span style="background:var(--accent);color:#fff;border-radius:20px;padding:3px 10px;font-size:12px">${d.icon} ${d.label}</span>`
+          `<span style="background:var(--accent);color:#fff;border-radius:20px;padding:3px 10px;font-size:12px">${d.icon} ${escapeHtml(d.label)}</span>`
         ).join('')}</div>
       </div>`
     : '';
@@ -391,14 +391,14 @@ function renderJobRecord(r, area) {
         ${(() => {
           const co = r.companyId ? DB.records.find(rec=>rec.id===r.companyId) : DB.records.find(rec=>rec.type==='company'&&rec.title===r.title);
           return co
-            ? `<span class="doc-ref" data-record-link data-area-id="${co.areaId}" data-record-id="${co.id}" style="color:var(--text)">${r.title} <span style="color:var(--accent);font-size:16px">→</span></span>`
-            : `<span>${r.title}</span>`;
+            ? `<span class="doc-ref" data-record-link data-area-id="${co.areaId}" data-record-id="${co.id}" style="color:var(--text)">${escapeHtml(r.title)} <span style="color:var(--accent);font-size:16px">→</span></span>`
+            : `<span>${escapeHtml(r.title)}</span>`;
         })()}
       </div>
       <div class="record-view-meta">
-        <span>${r.fields.role || 'No role set'}</span>
-        ${r.fields.salary ? `<span>${r.fields.salary}</span>` : ''}
-        ${r.fields.location ? `<span>${r.fields.location}</span>` : ''}
+        <span>${escapeHtml(r.fields.role || 'No role set')}</span>
+        ${r.fields.salary ? `<span>${escapeHtml(r.fields.salary)}</span>` : ''}
+        ${r.fields.location ? `<span>${escapeHtml(r.fields.location)}</span>` : ''}
         ${r.fields.appliedDate ? `<span>Applied ${formatDate(r.fields.appliedDate)}</span>` : ''}
       </div>
     </div>
@@ -418,8 +418,8 @@ function renderJobRecord(r, area) {
             ${(() => {
               const co = r.companyId ? DB.records.find(rec=>rec.id===r.companyId) : DB.records.find(rec=>rec.type==='company'&&rec.title===r.title);
               return co
-                ? `<span class="doc-ref" data-record-link data-area-id="${co.areaId}" data-record-id="${co.id}" style="font-size:13px;font-weight:500;color:var(--accent)">${r.title} →</span>`
-                : `<span style="font-size:13px">${r.title}</span>`;
+                ? `<span class="doc-ref" data-record-link data-area-id="${co.areaId}" data-record-id="${co.id}" style="font-size:13px;font-weight:500;color:var(--accent)">${escapeHtml(r.title)} →</span>`
+                : `<span style="font-size:13px">${escapeHtml(r.title)}</span>`;
             })()}
           </div>
         </div>
@@ -432,11 +432,11 @@ function renderJobRecord(r, area) {
           <div class="field-label">Posting URL</div>
           <div class="field-value">
             <div style="display:flex;gap:6px;align-items:center">
-              <input class="field-edit" type="url" value="${r.fields.postingUrl||''}" placeholder="https://..." style="flex:1"
+              <input class="field-edit" type="url" value="${escapeHtml(r.fields.postingUrl||'')}" placeholder="https://..." style="flex:1"
                 id="posting-url-${r.id}"
                 onblur="saveFieldText('${r.id}','postingUrl',this.value)"
                 onchange="triggerScrape('${r.id}')">
-              ${r.fields.postingUrl?`<a href="${r.fields.postingUrl}" target="_blank" style="color:var(--accent);font-size:12px;white-space:nowrap">View →</a>`:''}
+              ${r.fields.postingUrl?`<a href="${escapeHtml(r.fields.postingUrl)}" target="_blank" style="color:var(--accent);font-size:12px;white-space:nowrap">View →</a>`:''}
             </div>
             <div id="scrape-panel-${r.id}" style="display:none;margin-top:8px"></div>
           </div>
@@ -451,16 +451,16 @@ function renderJobRecord(r, area) {
             <div class="interview-title">${i.interviewer || 'TBD'}</div>
             <div class="interview-meta">
               ${i.date ? formatDate(i.date) : ''} ${i.time ? '· ' + fmtTime(i.time) : ''} ${i.format ? '· ' + i.format : ''}
-              ${i.location ? '<br>' + i.location : ''}
+              ${i.location ? '<br>' + escapeHtml(i.location) : ''}
             </div>
             ${i.link ? `<a class="interview-link" href="${i.link}" target="_blank">Join meeting →</a>` : ''}
-            ${i.notes ? `<div class="interview-meta" style="margin-top:6px">${i.notes}</div>` : ''}
+            ${i.notes ? `<div class="interview-meta" style="margin-top:6px">${escapeHtml(i.notes)}</div>` : ''}
           </div>`).join('') : '<div class="empty">No interviews recorded.</div>'}
       </div>`, r)}
       ${widgetCard('notes', renderNotesSection(r), r)}
       ${widgetCard('job-description', `<div class="section-card">
         <div class="section-title" oncontextmenu="openWidgetTitleMenu(event,'${r.id}','job-description')">Job description</div>
-        <textarea class="field-edit" onblur="saveFieldText('${r.id}','jobDescription',this.value)" style="width:100%;min-height:80px" placeholder="Paste job description here...">${r.fields.jobDescription || ''}</textarea>
+        <textarea class="field-edit" onblur="saveFieldText('${r.id}','jobDescription',this.value)" style="width:100%;min-height:80px" placeholder="Paste job description here...">${escapeHtml(r.fields.jobDescription || '')}</textarea>
       </div>`, r)}
     </div>
     <div class="record-sidebar">
@@ -487,8 +487,8 @@ function renderJobRecord(r, area) {
         <div class="section-title" oncontextmenu="openWidgetTitleMenu(event,'${r.id}','contacts')">Contacts</div>
         ${contacts.map(ct => `<div class="contact-chip" data-record-link data-area-id="${ct.areaId}" data-record-id="${ct.id}">
   <span>👤</span>
-  <span class="contact-chip-name">${ct.title}</span>
-  ${ct.fields.role ? `<span class="contact-chip-role">· ${ct.fields.role}</span>` : ''}
+  <span class="contact-chip-name">${escapeHtml(ct.title)}</span>
+  ${ct.fields.role ? `<span class="contact-chip-role">· ${escapeHtml(ct.fields.role)}</span>` : ''}
 </div>`).join('')}
         <div style="margin-top:8px"><button class="btn btn-xs" onclick="linkContact('${r.id}')">+ Link contact</button></div>
       </div>`, r)}
@@ -503,7 +503,7 @@ function renderJobRecord(r, area) {
         ${linkedEvents.map(ev => `<div class="record-card" data-record-link data-area-id="${ev.areaId}" data-record-id="${ev.id}" style="margin-bottom:6px">
           <div class="record-card-icon">📅</div>
           <div class="record-card-body">
-            <div class="record-card-title">${ev.title}</div>
+            <div class="record-card-title">${escapeHtml(ev.title)}</div>
             <div class="record-card-sub">${formatDate(ev.fields.date)}${ev.fields.time ? ' · ' + fmtTime(ev.fields.time) : ''}</div>
           </div>
         </div>`).join('')}
@@ -540,11 +540,11 @@ function renderCompaniesView() {
     return `<div class="record-card" data-record-link data-area-id="${co.areaId}" data-record-id="${co.id}">
       <div class="record-card-icon">🏢</div>
       <div class="record-card-body">
-        <div class="record-card-title">${co.title}</div>
-        <div class="record-card-sub">${[co.fields.industry, co.fields.location].filter(Boolean).join(' · ')}${contactCount?` · ${contactCount} contact${contactCount>1?'s':''}`:''}</div>
+        <div class="record-card-title">${escapeHtml(co.title)}</div>
+        <div class="record-card-sub">${escapeHtml([co.fields.industry, co.fields.location].filter(Boolean).join(' · '))}${contactCount?` · ${contactCount} contact${contactCount>1?'s':''}`:''}</div>
       </div>
       <div class="record-card-right">
-        ${area?`<span class="doc-ref doc-ref-area" data-area-link="${area.id}" style="font-size:11px;padding:3px 10px;border-radius:20px;background:${area.color}18;color:${area.color};border:1px solid ${area.color}44;font-weight:500">${area.title}</span>`:''}
+        ${area?`<span class="doc-ref doc-ref-area" data-area-link="${area.id}" style="font-size:11px;padding:3px 10px;border-radius:20px;background:${area.color}18;color:${area.color};border:1px solid ${area.color}44;font-weight:500">${escapeHtml(area.title)}</span>`:''}
       </div>
     </div>`;
   }).join('');
@@ -980,7 +980,7 @@ function renderSchemaRecord(r, area) {
     const domain = r.fields.institutionDomain || instDefaults?.domain || null;
     const loginUrl = r.fields.institutionUrl || instDefaults?.url || null;
     headerIcon = domain
-      ? `<a href="${loginUrl || '#'}" target="_blank" rel="noopener" title="Log in to ${r.fields.institution}" style="display:flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:10px;background:var(--bg3);border:1px solid var(--border1);overflow:hidden;flex-shrink:0;text-decoration:none">
+      ? `<a href="${loginUrl || '#'}" target="_blank" rel="noopener" title="Log in to ${escapeHtml(r.fields.institution)}" style="display:flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:10px;background:var(--bg3);border:1px solid var(--border1);overflow:hidden;flex-shrink:0;text-decoration:none">
           <img src="https://www.google.com/s2/favicons?domain=${domain}&sz=64" style="width:32px;height:32px;object-fit:contain" onerror="this.parentElement.innerHTML='💳'">
          </a>`
       : `<div class="record-view-icon">💳</div>`;
@@ -1011,7 +1011,7 @@ function renderSchemaRecord(r, area) {
           <div class="field-label">Area</div>
           <div class="field-value">
             <select class="field-edit" onchange="moveRecordArea('${r.id}',this.value)">
-              ${DB.areas.map(a=>`<option value="${a.id}" ${a.id===r.areaId?'selected':''}>${a.title}</option>`).join('')}
+              ${DB.areas.map(a=>`<option value="${a.id}" ${a.id===r.areaId?'selected':''}>${escapeHtml(a.title)}</option>`).join('')}
             </select>
           </div>
         </div>
@@ -1039,8 +1039,8 @@ function renderSchemaRecord(r, area) {
       return `<div class="section-card">
         <div class="section-title" oncontextmenu="${ctx}">${label} (${linked.length})</div>
         ${linked.map(ct=>`<div class="contact-chip" data-record-link data-area-id="${ct.areaId}" data-record-id="${ct.id}">
-          <span>👤</span><span class="contact-chip-name">${ct.title}</span>
-          ${ct.fields.role?`<span class="contact-chip-role">&middot; ${ct.fields.role}</span>`:''}
+          <span>👤</span><span class="contact-chip-name">${escapeHtml(ct.title)}</span>
+          ${ct.fields.role?`<span class="contact-chip-role">&middot; ${escapeHtml(ct.fields.role)}</span>`:''}
         </div>`).join('')}
         ${!linked.length?'<div style="font-size:12px;color:var(--muted)">No contacts linked.</div>':''}
         <div style="margin-top:8px;display:flex;gap:6px">
@@ -1057,7 +1057,7 @@ function renderSchemaRecord(r, area) {
         <div class="section-title" oncontextmenu="${ctx}">${label} (${jobs.length})</div>
         ${jobs.map(j=>`<div class="record-card" data-record-link data-area-id="${j.areaId}" data-record-id="${j.id}" style="margin-bottom:6px">
           <div class="record-card-icon">💼</div>
-          <div class="record-card-body"><div class="record-card-title">${j.fields.role||j.title}</div><div class="record-card-sub">${j.status}</div></div>
+          <div class="record-card-body"><div class="record-card-title">${escapeHtml(j.fields.role||j.title)}</div><div class="record-card-sub">${j.status}</div></div>
         </div>`).join('')}
       </div>`;
     }
@@ -1067,7 +1067,7 @@ function renderSchemaRecord(r, area) {
       if (!linked.length) return '';
       return `<div class="section-card">
         <div class="section-title" oncontextmenu="${ctx}">${label}</div>
-        ${linked.map(rec=>`<div class="contact-chip" data-record-link data-area-id="${rec.areaId}" data-record-id="${rec.id}">${rec.title}</div>`).join('')}
+        ${linked.map(rec=>`<div class="contact-chip" data-record-link data-area-id="${rec.areaId}" data-record-id="${rec.id}">${escapeHtml(rec.title)}</div>`).join('')}
       </div>`;
     }
 
@@ -1193,11 +1193,11 @@ function renderSchemaRecord(r, area) {
         ${latest?.interestCharged ? `<div class="field-row"><div class="field-label">Interest charged</div><div class="field-value" style="color:var(--red)">${fmt(latest.interestCharged)}</div></div>` : ''}
         ${minPmt ? `<div class="field-row"><div class="field-label">Min payment</div><div class="field-value">${fmt(Number(minPmt))}</div></div>` : ''}
         ${dueDate && !dueAlert ? `<div class="field-row"><div class="field-label">Due date</div><div class="field-value" style="display:flex;align-items:center;gap:8px">${dueDate}<button class="btn btn-sm" onclick="logCCPayment('${r.id}')" style="font-size:11px;padding:2px 7px;margin-left:4px">Log payment</button></div></div>` : (!dueDate ? '' : '')}
-        ${r.fields.apr ? `<div class="field-row"><div class="field-label">Purchase APR</div><div class="field-value">${r.fields.apr}%</div></div>` : ''}
+        ${r.fields.apr ? `<div class="field-row"><div class="field-label">Purchase APR</div><div class="field-value">${escapeHtml(r.fields.apr)}%</div></div>` : ''}
         ${r.fields.annualFee ? `<div class="field-row"><div class="field-label">Annual fee</div><div class="field-value">${fmt(Number(r.fields.annualFee))}</div></div>` : ''}
-        ${(r.fields.statementOpen || r.fields.statementClose) ? `<div class="field-row"><div class="field-label">Statement cycle</div><div class="field-value">${r.fields.statementOpen || '?'}–${r.fields.statementClose || '?'}</div></div>` : ''}
+        ${(r.fields.statementOpen || r.fields.statementClose) ? `<div class="field-row"><div class="field-label">Statement cycle</div><div class="field-value">${escapeHtml(r.fields.statementOpen || '?')}–${escapeHtml(r.fields.statementClose || '?')}</div></div>` : ''}
         <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border1)">
-          <div style="font-size:11px;color:var(--muted);margin-bottom:6px">Autopay${r.fields.autopayDate ? ` · day ${r.fields.autopayDate}` : ''}</div>
+          <div style="font-size:11px;color:var(--muted);margin-bottom:6px">Autopay${r.fields.autopayDate ? ` · day ${escapeHtml(r.fields.autopayDate)}` : ''}</div>
           <div style="display:flex;gap:6px;margin-bottom:6px">
             ${['Minimum','Statement balance','Fixed'].map(opt => `
               <button onclick="setCCAutopayType('${r.id}','${opt}',this)" style="flex:1;padding:5px 4px;border-radius:6px;font-size:11px;cursor:pointer;border:1px solid ${r.fields.autopayType===opt?'var(--accent)':'var(--border1)'};background:${r.fields.autopayType===opt?'var(--accent)':'var(--bg3)'};color:${r.fields.autopayType===opt?'#fff':'var(--text)'};transition:all .15s">${opt}</button>
@@ -1205,13 +1205,13 @@ function renderSchemaRecord(r, area) {
           </div>
           ${r.fields.autopayType === 'Fixed' ? `<div style="display:flex;align-items:center;gap:6px">
             <span style="font-size:12px;color:var(--muted)">Amount</span>
-            <input id="cc-autopay-fixed-${r.id}" class="modal-input" style="width:100px;padding:4px 8px;font-size:12px" value="${r.fields.autopayFixed||''}" placeholder="0.00"
+            <input id="cc-autopay-fixed-${r.id}" class="modal-input" style="width:100px;padding:4px 8px;font-size:12px" value="${escapeHtml(r.fields.autopayFixed||'')}" placeholder="0.00"
               onblur="saveCCAutopayFixed('${r.id}',this.value)">
           </div>` : ''}
         </div>
         ${r.fields.rewardsType || r.fields.pointsBalance ? `<div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border1)">
           <div style="font-size:11px;color:var(--muted);margin-bottom:6px">Rewards</div>
-          ${r.fields.rewardsType ? `<div class="field-row"><div class="field-label">Type</div><div class="field-value">${r.fields.rewardsType}${r.fields.rewardsRate ? ` · ${r.fields.rewardsRate}` : ''}</div></div>` : ''}
+          ${r.fields.rewardsType ? `<div class="field-row"><div class="field-label">Type</div><div class="field-value">${escapeHtml(r.fields.rewardsType)}${r.fields.rewardsRate ? ` · ${escapeHtml(r.fields.rewardsRate)}` : ''}</div></div>` : ''}
           ${r.fields.pointsBalance ? `<div class="field-row"><div class="field-label">Balance</div><div class="field-value">${Number(r.fields.pointsBalance).toLocaleString()} pts</div></div>` : ''}
         </div>` : ''}
       </div>`;
@@ -1490,10 +1490,10 @@ function renderSchemaRecord(r, area) {
   return `<div class="record-view-header">
     ${headerIcon}
     <div class="record-view-title-wrap">
-      <div class="record-view-title" contenteditable="true" onblur="saveField('${r.id}','title',this.textContent)">${r.title}</div>
+      <div class="record-view-title" contenteditable="true" onblur="saveField('${r.id}','title',this.textContent)">${escapeHtml(r.title)}</div>
       <div class="record-view-meta">
         ${metaVals.map(v=>`<span>${v}</span>`).join('')}
-        ${area ? `<span class="doc-ref doc-ref-area" data-area-link="${area.id}" style="background:${area.color}18;border:1px solid ${area.color}44;color:${area.color}">${area.title}</span>` : ''}
+        ${area ? `<span class="doc-ref doc-ref-area" data-area-link="${area.id}" style="background:${area.color}18;border:1px solid ${area.color}44;color:${area.color}">${escapeHtml(area.title)}</span>` : ''}
       </div>
     </div>
     <button class="record-header-tile" onclick="openWidgetsModal('${r.id}')">⚡ Widgets</button>
@@ -1616,7 +1616,7 @@ function openEditTypeSchema(typeId) {
   const pillStyle = 'border-radius:20px;padding:4px 12px;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;transition:all .15s';
 
   function fieldPill(f, on) {
-    return `<button data-fkey="${f.key}" data-label="${f.label}" data-active="${on?'1':'0'}" onclick="toggleFieldLibPill(this)" style="${pillStyle};${on ? PILL_ON : PILL_OFF}">${f.label}${on ? '<span style="opacity:0.6;font-size:10px">×</span>' : ''}</button>`;
+    return `<button data-fkey="${f.key}" data-label="${escapeHtml(f.label)}" data-active="${on?'1':'0'}" onclick="toggleFieldLibPill(this)" style="${pillStyle};${on ? PILL_ON : PILL_OFF}">${escapeHtml(f.label)}${on ? '<span style="opacity:0.6;font-size:10px">×</span>' : ''}</button>`;
   }
 
   const categories = [...new Set(FIELD_LIBRARY.map(f => f.category))];
@@ -1638,7 +1638,7 @@ function openEditTypeSchema(typeId) {
   const customRows = customActive.map(f =>
     `<div class="field-row" data-ckey="${f.key}" data-ctype="${f.type}" style="align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border1)">
       <span style="font-size:11px;background:var(--bg3);border-radius:3px;padding:2px 5px;color:var(--muted)">${f.type}</span>
-      <span style="flex:1;font-size:13px">${f.label}</span>
+      <span style="flex:1;font-size:13px">${escapeHtml(f.label)}</span>
       <button style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:16px;line-height:1" onclick="this.closest('[data-ckey]').remove()">×</button>
     </div>`
   ).join('');
@@ -1649,7 +1649,7 @@ function openEditTypeSchema(typeId) {
         <div style="font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;margin-bottom:8px">Active</div>
         <div id="field-active-pills" style="display:flex;flex-wrap:wrap;gap:6px">
           ${activeLibFields.map(f => fieldPill(f, true)).join('')}
-          ${customActive.map(f => `<span style="${pillStyle};${PILL_ON}">${f.label}<span style="opacity:0.6;font-size:10px">×</span></span>`).join('')}
+          ${customActive.map(f => `<span style="${pillStyle};${PILL_ON}">${escapeHtml(f.label)}<span style="opacity:0.6;font-size:10px">×</span></span>`).join('')}
         </div>
       </div>`
     : `<div id="field-active-section" style="display:none"></div>`;
@@ -1748,7 +1748,7 @@ function renderTimeline(r) {
     ${entries.map(e => `<div class="timeline-entry" style="position:relative" onmouseenter="this.querySelector('.tl-del').style.opacity='1'" onmouseleave="this.querySelector('.tl-del').style.opacity='0'">
       <div class="timeline-dot"></div>
       <div class="timeline-body">
-        <div class="timeline-text">${e.text}</div>
+        <div class="timeline-text">${escapeHtml(e.text)}</div>
         <div class="timeline-date">${formatDateTime(e.date)}</div>
       </div>
       <button class="tl-del" onclick="deleteTimelineEntry('${r.id}','${e.id}')" style="position:absolute;right:0;top:50%;transform:translateY(-50%);opacity:0;background:none;border:none;color:var(--muted);cursor:pointer;font-size:14px;padding:4px 6px;transition:opacity .15s" title="Delete entry">✕</button>
@@ -2257,10 +2257,10 @@ async function linkContact(recordId) {
       return `<div class="record-card" onclick="doLinkContact('${recordId}','${ct.id}')" style="margin-bottom:6px;cursor:pointer">
         <div class="record-card-icon">&#x1F464;</div>
         <div class="record-card-body">
-          <div class="record-card-title">${ct.title}</div>
-          <div class="record-card-sub">${[ct.fields.role, ct.fields.company].filter(Boolean).join(' · ')}</div>
+          <div class="record-card-title">${escapeHtml(ct.title)}</div>
+          <div class="record-card-sub">${escapeHtml([ct.fields.role, ct.fields.company].filter(Boolean).join(' · '))}</div>
         </div>
-        ${area ? `<span style="font-size:10px;padding:2px 7px;border-radius:10px;background:${area.color}18;color:${area.color};border:1px solid ${area.color}44">${area.title}</span>` : ''}
+        ${area ? `<span style="font-size:10px;padding:2px 7px;border-radius:10px;background:${area.color}18;color:${area.color};border:1px solid ${area.color}44">${escapeHtml(area.title)}</span>` : ''}
       </div>`;
     }).join('') || '<div class="empty">No contacts found.</div>';
   }
@@ -2300,10 +2300,10 @@ async function linkContactToCompany(companyId) {
       return `<div class="record-card" onclick="doLinkContactToCompany('${companyId}','${ct.id}')" style="margin-bottom:6px;cursor:pointer">
         <div class="record-card-icon">&#x1F464;</div>
         <div class="record-card-body">
-          <div class="record-card-title">${ct.title}</div>
-          <div class="record-card-sub">${[ct.fields.role, ct.fields.company].filter(Boolean).join(' · ')}</div>
+          <div class="record-card-title">${escapeHtml(ct.title)}</div>
+          <div class="record-card-sub">${escapeHtml([ct.fields.role, ct.fields.company].filter(Boolean).join(' · '))}</div>
         </div>
-        ${area ? `<span style="font-size:10px;padding:2px 7px;border-radius:10px;background:${area.color}18;color:${area.color};border:1px solid ${area.color}44">${area.title}</span>` : ''}
+        ${area ? `<span style="font-size:10px;padding:2px 7px;border-radius:10px;background:${area.color}18;color:${area.color};border:1px solid ${area.color}44">${escapeHtml(area.title)}</span>` : ''}
       </div>`;
     }).join('');
   }
@@ -2358,8 +2358,8 @@ async function doLinkContact(recordId, contactId) {
 // ── ADD RECORD / AREA ─────────────────────────────────────────────────────────
 function promptAddRecord(forceType, targetAreaId = null) {
   const areaId = targetAreaId || currentAreaId;
-  const type = forceType || (areaId === 'area-jobs' ? 'job' : null);
-  if (type === 'job' || (!forceType && areaId === 'area-jobs')) { openJobModal(areaId); return; }
+  const type = forceType || (isJobsArea(areaId) ? 'job' : null);
+  if (type === 'job' || (!forceType && isJobsArea(areaId))) { openJobModal(areaId); return; }
   if (type === 'company') { openAddCompanyModal(areaId); return; }
   const builtinTypes = (tour?.active ? ['contact','event','goal','task','project','note','account'] : ['job','contact','event','goal','task','project','note','company','account']);
   const customTypes = TYPE_SCHEMAS.filter(s => s.is_custom).map(s => s.id);
@@ -2378,7 +2378,7 @@ function promptAddRecord(forceType, targetAreaId = null) {
     </div>
     <div class="modal-field"><div class="modal-label">Area</div>
       <select class="modal-select" id="nr-area">
-        ${areaOptions.map(a => `<option value="${a.id}" ${a.id === defaultArea ? 'selected' : ''}>${a.title}</option>`).join('')}
+        ${areaOptions.map(a => `<option value="${a.id}" ${a.id === defaultArea ? 'selected' : ''}>${escapeHtml(a.title)}</option>`).join('')}
       </select>
     </div>`,
     [{ label: 'Create', primary: true, onclick: async (e) => {
@@ -2578,7 +2578,7 @@ function promptAddEvent(targetAreaId = null) {
     <div class="modal-field"><div class="modal-label">Location / link</div><input class="modal-input" id="ev-loc"></div>
     <div class="modal-field"><div class="modal-label">Area</div>
       <select class="modal-select" id="ev-area">
-        ${areaOptions.map(a => `<option value="${a.id}" ${a.id === defaultAreaId ? 'selected' : ''}>${a.title}</option>`).join('')}
+        ${areaOptions.map(a => `<option value="${a.id}" ${a.id === defaultAreaId ? 'selected' : ''}>${escapeHtml(a.title)}</option>`).join('')}
       </select>
     </div>`,
     [{ label: 'Add event', primary: true, onclick: async () => {

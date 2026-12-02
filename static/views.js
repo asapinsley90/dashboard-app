@@ -109,14 +109,14 @@ function renderContactsView() {
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
         <div style="width:7px;height:7px;border-radius:50%;background:${group.color}"></div>
         ${group.areaId
-          ? `<span class="doc-ref doc-ref-area" data-area-link="${group.areaId}" style="background:${group.color}18;border:1px solid ${group.color}44;color:${group.color}">${group.title}</span>`
-          : `<span class="doc-ref doc-ref-area" style="cursor:default">${group.title}</span>`}
+          ? `<span class="doc-ref doc-ref-area" data-area-link="${group.areaId}" style="background:${group.color}18;border:1px solid ${group.color}44;color:${group.color}">${escapeHtml(group.title)}</span>`
+          : `<span class="doc-ref doc-ref-area" style="cursor:default">${escapeHtml(group.title)}</span>`}
       </div>
       <div class="contacts-grid mode-${mode}">
         ${group.items.sort(cmp).map(r => `<div class="contact-card" data-record-link data-area-id="${r.areaId}" data-record-id="${r.id}">
-          <div class="contact-card-name">👤 ${formatContactDisplayName(r.title)}</div>
-          <div class="contact-card-sub">${[r.fields.role, r.fields.company].filter(Boolean).join(' · ') || '—'}</div>
-          ${r.fields.email ? `<div class="contact-card-sub" style="margin-top:3px;color:var(--dim)">${r.fields.email}</div>` : '<div class="contact-card-sub" style="margin-top:3px;color:var(--dim)">—</div>'}
+          <div class="contact-card-name">👤 ${escapeHtml(formatContactDisplayName(r.title))}</div>
+          <div class="contact-card-sub">${escapeHtml([r.fields.role, r.fields.company].filter(Boolean).join(' · ') || '—')}</div>
+          ${r.fields.email ? `<div class="contact-card-sub" style="margin-top:3px;color:var(--dim)">${escapeHtml(r.fields.email)}</div>` : '<div class="contact-card-sub" style="margin-top:3px;color:var(--dim)">—</div>'}
           <div class="contact-card-link">Links: ${[...getContactLinkedTypes(r)].join(', ') || 'none'}</div>
         </div>`).join('')}
       </div>
@@ -290,10 +290,10 @@ async function renderDocumentsView(){
       <span class="doc-meta">${fmtSize(file.size)}</span>
       <div class="doc-actions">
         <a class="btn btn-xs" href="/uploads/${encodeURIComponent(file.name)}" target="_blank" download="${row.displayName}">Download</a>
-        ${!isDeleted ? `<button class="btn btn-xs" onclick="renameFile('${file.name}')">Rename</button>` : ''}
+        ${!isDeleted ? `<button class="btn btn-xs" onclick="renameFile(${escapeHtml(JSON.stringify(file.name))})">Rename</button>` : ''}
         ${isDeleted
           ? `<button class="btn btn-xs" onclick="restoreDocRecord('${row.recordId}','${row.areaId}','${escapeHtml(file.name)}')">Restore record</button>`
-          : `<button class="btn btn-xs btn-danger" onclick="deleteFile('${file.name}')">Delete</button>`}
+          : `<button class="btn btn-xs btn-danger" onclick="deleteFile(${escapeHtml(JSON.stringify(file.name))})">Delete</button>`}
       </div>
     </div>`;
   }).join('');
@@ -314,7 +314,7 @@ function deleteToast(label, onUndo) {
 async function uploadFiles(files){
   const toast=document.createElement('div');
   toast.style.cssText='position:fixed;bottom:24px;right:24px;background:var(--bg2);border:1px solid var(--border2);border-radius:8px;padding:12px 18px;font-size:13px;color:var(--text);z-index:9999;display:flex;align-items:center;gap:10px;box-shadow:0 4px 16px rgba(0,0,0,.3)';
-  const names=[...files].map(f=>f.name).join(', ');
+  const names=escapeHtml([...files].map(f=>f.name).join(', '));
   toast.innerHTML=`<span style="display:inline-block;width:14px;height:14px;border:2px solid var(--accent);border-top-color:transparent;border-radius:50%;animation:spin .7s linear infinite"></span><span>Uploading ${files.length===1?`<b>${names}</b>`:`${files.length} files`}…</span>`;
   document.body.appendChild(toast);
   try{
@@ -326,7 +326,7 @@ async function uploadFiles(files){
     setTimeout(()=>toast.remove(),4500);
     await loadFiles();if(currentView==='documents')renderDocumentsView();return uploaded;
   }catch(err){
-    toast.innerHTML=`<span style="color:var(--red)">✗</span><span>Upload failed: ${err.message}</span>`;
+    toast.innerHTML=`<span style="color:var(--red)">✗</span><span>Upload failed: ${escapeHtml(err.message)}</span>`;
     setTimeout(()=>toast.remove(),4000);
     return [];
   }
@@ -358,8 +358,8 @@ function renderJobDocSection(r, slot, label) {
     <div style="font-size:10px;font-weight:600;color:var(--dim);letter-spacing:.06em;text-transform:uppercase;margin-bottom:6px">${label}</div>
     ${docs.length ? docs.map(d => `<div class="doc-item">
       <span class="doc-icon">${fileIcon(d.name)}</span>
-      <a class="doc-name" href="/uploads/${encodeURIComponent(d.name)}" target="_blank">${stripTimestamp(d.name)}</a>
-      <button class="btn btn-xs btn-danger" onclick="detachDoc('${r.id}','${d.name}','${slot}')">Remove</button>
+      <a class="doc-name" href="/uploads/${encodeURIComponent(d.name)}" target="_blank">${escapeHtml(stripTimestamp(d.name))}</a>
+      <button class="btn btn-xs btn-danger" onclick="detachDoc('${r.id}',${escapeHtml(JSON.stringify(d.name))},'${slot}')">Remove</button>
     </div>`).join('') : '<div style="font-size:12px;color:var(--dim);margin-bottom:4px">None uploaded</div>'}
     <div style="border:1px dashed var(--border2);border-radius:6px;padding:6px 10px;text-align:center;cursor:pointer;font-size:11px;color:var(--muted);margin-top:4px;transition:all .15s"
       ondragover="event.preventDefault();this.style.borderColor='var(--accent)';this.style.background='var(--accent)11'"
@@ -459,8 +459,8 @@ function renderStatusView(status, listId, searchId, areaFilterId) {
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
         <div style="width:7px;height:7px;border-radius:50%;background:${group.color}"></div>
         ${group.areaId
-          ? `<span class="doc-ref doc-ref-area" data-area-link="${group.areaId}" style="background:${group.color}18;border:1px solid ${group.color}44;color:${group.color}">${group.title}</span>`
-          : `<span class="doc-ref doc-ref-area" style="cursor:default">${group.title}</span>`}
+          ? `<span class="doc-ref doc-ref-area" data-area-link="${group.areaId}" style="background:${group.color}18;border:1px solid ${group.color}44;color:${group.color}">${escapeHtml(group.title)}</span>`
+          : `<span class="doc-ref doc-ref-area" style="cursor:default">${escapeHtml(group.title)}</span>`}
       </div>
       <div class="record-list">${group.items.map(r=>recordCard(r)).join('')}</div>
     </div>`).join('');
@@ -671,7 +671,7 @@ function openModal(title, body, actions) {
   document.getElementById('modal-title').textContent = title;
   document.getElementById('modal-body').innerHTML = body;
   document.getElementById('modal-actions').innerHTML = actions.map(a =>
-    `<button class="btn ${a.primary ? 'btn-p' : ''}" onclick="${a.onclick.toString().includes('function') ? '' : ''}" id="modal-btn-${a.label.replace(/\s/g,'')}">${a.label}</button>`
+    `<button class="btn ${a.primary ? 'btn-p' : ''}" onclick="${a.onclick.toString().includes('function') ? '' : ''}" id="modal-btn-${a.label.replace(/\s/g,'')}">${escapeHtml(a.label)}</button>`
   ).join('');
   actions.forEach(a => {
     const btn = document.getElementById('modal-btn-' + a.label.replace(/\s/g,''));
@@ -739,7 +739,7 @@ function renderNotesSection(r) {
 }
 
 function escapeHtml(text) {
-  return (text==null?'':String(text)).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  return (text==null?'':String(text)).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
 
 function notesKeydown(e, recordId) {
@@ -834,6 +834,10 @@ async function triggerScrape(recordId) {
   }
 }
 
+// Scraped job data waiting for the user to click Apply, keyed by record id
+// (kept out of the HTML so text from a web page can't break out of the onclick attribute)
+const _pendingScrape = {};
+
 function showScrapeConfirm(recordId, data) {
   const panel = document.getElementById('scrape-panel-' + recordId);
   if (!panel) return;
@@ -841,11 +845,12 @@ function showScrapeConfirm(recordId, data) {
     ['Role', data.role], ['Company', data.company], ['Location', data.location],
     ['Salary', data.salary], ['Description', data.description ? data.description.slice(0,200)+'...' : null]
   ].filter(([,v]) => v);
+  _pendingScrape[recordId] = data;
   panel.innerHTML = `<div class="scrape-panel">
     <div class="scrape-panel-title">Found — apply these fields?</div>
-    ${fields.map(([l,v]) => `<div class="scrape-field"><div class="scrape-field-label">${l}</div><div class="scrape-field-value">${v}</div></div>`).join('')}
+    ${fields.map(([l,v]) => `<div class="scrape-field"><div class="scrape-field-label">${l}</div><div class="scrape-field-value">${escapeHtml(v)}</div></div>`).join('')}
     <div class="scrape-actions">
-      <button class="btn btn-p btn-sm" onclick="applyScrapeData('${recordId}',${JSON.stringify(JSON.stringify(data))})">Apply</button>
+      <button class="btn btn-p btn-sm" onclick="applyScrapeData('${recordId}')">Apply</button>
       <button class="btn btn-sm" onclick="document.getElementById('scrape-panel-${recordId}').style.display='none'">Dismiss</button>
     </div>
   </div>`;
@@ -855,7 +860,7 @@ function showScrapeFallback(recordId, reason) {
   const panel = document.getElementById('scrape-panel-' + recordId);
   if (!panel) return;
   panel.innerHTML = `<div class="scrape-panel">
-    <div style="color:var(--muted);font-size:12px;margin-bottom:8px">${reason}</div>
+    <div style="color:var(--muted);font-size:12px;margin-bottom:8px">${escapeHtml(reason)}</div>
     <div class="scrape-fallback-label">Paste the job description or drop a screenshot:</div>
     <textarea class="ti" id="scrape-paste-${recordId}" placeholder="Paste job description here..." style="min-height:80px;margin-bottom:8px"></textarea>
     <div style="border:1px dashed var(--border2);border-radius:6px;padding:8px;text-align:center;cursor:pointer;font-size:11px;color:var(--muted);margin-bottom:8px"
@@ -906,8 +911,10 @@ async function parseJobImage(recordId, file) {
   reader.readAsDataURL(file);
 }
 
-async function applyScrapeData(recordId, jsonStr) {
-  const data = JSON.parse(jsonStr);
+async function applyScrapeData(recordId) {
+  const data = _pendingScrape[recordId];
+  delete _pendingScrape[recordId];
+  if (!data) return;
   const r = DB.records.find(r => r.id === recordId);
   if (!r) return;
   if (data.role && !r.fields.role) { r.fields.role = data.role; }
@@ -937,7 +944,7 @@ function checkAndPromptCompany(recordId, companyName) {
 async function createCompanyFromJob(recordId, name) {
   const r = DB.records.find(rec => rec.id === recordId);
   const co = await api('POST', '/api/records', {
-    type: 'company', areaId: r?.areaId || 'area-jobs', title: name,
+    type: 'company', areaId: r?.areaId || defaultJobsAreaId(), title: name,
     status: 'active', urgency: 'new', priority: 2,
     fields: { industry:'', website:'', location: r?.fields?.location||'', notes:'' },
     links: [], notes: []
@@ -1050,9 +1057,9 @@ function showCompanySuggestions(input, recordId) {
   box.style.display = 'block';
   box.innerHTML = companies.map(co =>
     `<div style="padding:7px 10px;cursor:pointer;font-size:13px;color:var(--text)" 
-      onmousedown="selectCompany('${recordId}','${co.id}','${co.title.replace(/'/g,"\'")}')"
-      onmouseover="this.style.background='var(--bg3)'" onmouseout="this.style.background=''">${co.title}
-      <span style="font-size:11px;color:var(--dim);margin-left:6px">${co.fields.industry||''}</span>
+      onmousedown="selectCompany('${recordId}','${co.id}',${escapeHtml(JSON.stringify(co.title))})"
+      onmouseover="this.style.background='var(--bg3)'" onmouseout="this.style.background=''">${escapeHtml(co.title)}
+      <span style="font-size:11px;color:var(--dim);margin-left:6px">${escapeHtml(co.fields.industry||'')}</span>
     </div>`
   ).join('') + `<div style="padding:7px 10px;cursor:pointer;font-size:12px;color:var(--accent);border-top:1px solid var(--border)"
     onmousedown="createAndSelectCompany('${recordId}',document.getElementById('company-input-${recordId}').value)">
@@ -1175,10 +1182,10 @@ function openAddCompanyModal(areaId) {
 async function submitAddCompany(areaId) {
   const name=document.getElementById('co-name')?.value?.trim();
   if(!name){document.getElementById('co-name').style.borderColor='var(--red)';return;}
-  const co=await api('POST','/api/records',{type:'company',areaId:areaId||'area-jobs',title:name,status:'active',urgency:'new',priority:2,fields:{industry:document.getElementById('co-industry')?.value?.trim()||'',website:document.getElementById('co-website')?.value?.trim()||'',location:document.getElementById('co-location')?.value?.trim()||'',notes:''},links:[],notes:[]});
+  const co=await api('POST','/api/records',{type:'company',areaId:areaId||defaultJobsAreaId(),title:name,status:'active',urgency:'new',priority:2,fields:{industry:document.getElementById('co-industry')?.value?.trim()||'',website:document.getElementById('co-website')?.value?.trim()||'',location:document.getElementById('co-location')?.value?.trim()||'',notes:''},links:[],notes:[]});
   DB.records.push(co);
   DB.records.forEach(async r=>{ if(r.companyId)return; const n=r.type==='job'?r.title:r.fields?.company; if(n&&n.toLowerCase()===name.toLowerCase()){r.companyId=co.id;await api('PUT',`/api/records/${r.id}`,{companyId:co.id});} });
-  closeModal();document.getElementById('modal').style.maxWidth='';renderSidebar();navigate('record',areaId||'area-jobs',co.id);
+  closeModal();document.getElementById('modal').style.maxWidth='';renderSidebar();navigate('record',co.areaId,co.id);
 }
 
 async function startJobScrape(areaId) {
@@ -1459,13 +1466,13 @@ function showRecordCtxMenu(e,recordId){
     const leafAreas = DB.areas.filter(a => !DB.areas.some(b => b.parentId === a.id));
     const opts = leafAreas.map(a => {
       const parent = a.parentId ? DB.areas.find(p => p.id === a.parentId) : null;
-      const label = parent ? `${parent.title} › ${a.title}` : a.title;
+      const label = escapeHtml(parent ? `${parent.title} › ${a.title}` : a.title);
       return `<option value="${a.id}" ${a.id === r.areaId ? 'selected' : ''}>${label}</option>`;
     }).join('');
     const modal = document.createElement('div');
     modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:10000;display:flex;align-items:center;justify-content:center';
     modal.innerHTML = `<div style="background:var(--bg2);border:1px solid var(--border2);border-radius:12px;padding:24px;width:320px">
-      <div style="font-size:14px;font-weight:600;margin-bottom:14px">Move "${r.title}"</div>
+      <div style="font-size:14px;font-weight:600;margin-bottom:14px">Move "${escapeHtml(r.title)}"</div>
       <select id="move-area-select" style="width:100%;background:var(--bg3);border:1px solid var(--border2);border-radius:6px;padding:8px;color:var(--text);font-size:13px;margin-bottom:16px">${opts}</select>
       <div style="display:flex;gap:10px;justify-content:flex-end">
         <button class="btn-s" onclick="this.closest('[style*=fixed]').remove()">Cancel</button>
@@ -1558,10 +1565,10 @@ async function admLoadStats() {
   const res = await fetch('/admin/api/stats', { headers: _adminH() });
   const d = await res.json();
   const el = document.getElementById('adm-stats'); if (!el) return;
-  if (d.error) { el.innerHTML = `<span style="color:var(--red)">${d.error}</span>`; return; }
+  if (d.error) { el.innerHTML = `<span style="color:var(--red)">${escapeHtml(d.error)}</span>`; return; }
   el.innerHTML = `<table style="width:100%;border-collapse:collapse">
     ${[['Areas',d.areas],['Records',d.records],['Reviews',d.reviews],['Documents',d.documents],['User name',d.userName||'—'],['Onboarding step',d.onboardingStep||'—']].map(([k,v])=>`
-    <tr><td style="padding:5px 0;color:var(--muted);font-size:13px;width:160px">${k}</td><td style="padding:5px 0;font-size:13px">${v}</td></tr>`).join('')}
+    <tr><td style="padding:5px 0;color:var(--muted);font-size:13px;width:160px">${k}</td><td style="padding:5px 0;font-size:13px">${escapeHtml(v)}</td></tr>`).join('')}
   </table>`;
 }
 
@@ -1618,7 +1625,7 @@ async function admLoadTenants() {
       <tbody>${list.map(t=>`<tr>
         <td style="padding:8px 12px;font-size:13px">${escapeHtml(t.name)}</td>
         <td style="padding:8px 12px;font-size:13px;color:var(--muted)">${escapeHtml(t.email)}</td>
-        <td style="padding:8px 12px;font-size:13px">${t.serviceUrl?`<a href="${t.serviceUrl}" target="_blank" style="color:var(--accent)">${t.serviceUrl.replace('https://','')}</a>`:'<span style="color:var(--dim)">pending</span>'}</td>
+        <td style="padding:8px 12px;font-size:13px">${t.serviceUrl?`<a href="${escapeHtml(t.serviceUrl)}" target="_blank" rel="noopener" style="color:var(--accent)">${escapeHtml(t.serviceUrl.replace('https://',''))}</a>`:'<span style="color:var(--dim)">pending</span>'}</td>
         <td style="padding:8px 12px"><span style="font-size:11px;padding:2px 8px;border-radius:10px;font-weight:600;background:${t.status==='active'?'rgba(76,175,125,.15)':t.status==='suspended'?'rgba(224,85,85,.15)':'rgba(212,148,58,.15)'};color:${t.status==='active'?'#4caf7d':t.status==='suspended'?'#e05555':'#d4943a'}">${t.status}</span></td>
         <td style="padding:8px 12px;font-size:12px;color:var(--dim)">${t.createdAt?.slice(0,10)||'—'}</td>
         <td style="padding:8px 12px;white-space:nowrap">
@@ -1670,7 +1677,7 @@ async function admLoadPending() {
     <table style="width:100%;border-collapse:collapse">
       <thead><tr>${['Name','Description','Submitted','Status',''].map(h=>`<th style="padding:8px 12px;text-align:left;font-size:11px;font-weight:600;color:var(--dim);letter-spacing:.06em;text-transform:uppercase;border-bottom:1px solid var(--border)">${h}</th>`).join('')}</tr></thead>
       <tbody>${list.map(t=>`<tr>
-        <td style="padding:8px 12px;font-size:13px">${escapeHtml(t.name)} <span style="font-size:11px;color:var(--dim)">${t.icon||''}</span></td>
+        <td style="padding:8px 12px;font-size:13px">${escapeHtml(t.name)} <span style="font-size:11px;color:var(--dim)">${escapeHtml(t.icon)}</span></td>
         <td style="padding:8px 12px;font-size:13px;color:var(--muted)">${escapeHtml(t.description||'—')}</td>
         <td style="padding:8px 12px;font-size:12px;color:var(--dim)">${t.submitted_at?.slice(0,10)||'—'}</td>
         <td style="padding:8px 12px"><span style="font-size:11px;padding:2px 8px;border-radius:10px;font-weight:600;background:${t.status==='approved'?'rgba(76,175,125,.15)':t.status==='denied'?'rgba(224,85,85,.15)':'rgba(212,148,58,.15)'};color:${t.status==='approved'?'#4caf7d':t.status==='denied'?'#e05555':'#d4943a'}">${t.status}</span></td>
@@ -1695,9 +1702,9 @@ async function admLoadSchema() {
     <table style="width:100%;border-collapse:collapse">
       <thead><tr>${['Schema','Action','Fields','Date',''].map(h=>`<th style="padding:8px 12px;text-align:left;font-size:11px;font-weight:600;color:var(--dim);letter-spacing:.06em;text-transform:uppercase;border-bottom:1px solid var(--border)">${h}</th>`).join('')}</tr></thead>
       <tbody>${list.map(c=>`<tr style="opacity:${c.reviewed?.5:1}">
-        <td style="padding:8px 12px;font-size:13px">${escapeHtml(c.schemaName)} <span style="font-size:11px;color:var(--dim)">(${c.schemaId})</span></td>
+        <td style="padding:8px 12px;font-size:13px">${escapeHtml(c.schemaName)} <span style="font-size:11px;color:var(--dim)">(${escapeHtml(c.schemaId)})</span></td>
         <td style="padding:8px 12px"><span style="font-size:11px;padding:2px 8px;border-radius:10px;font-weight:600;background:${c.action==='created'?'rgba(76,175,125,.15)':'rgba(212,148,58,.15)'};color:${c.action==='created'?'#4caf7d':'#d4943a'}">${c.action}</span></td>
-        <td style="padding:8px 12px;font-size:12px;color:var(--muted)">${JSON.parse(typeof c.fields==='string'?c.fields:'[]').map(f=>f.label).join(', ')||'—'}</td>
+        <td style="padding:8px 12px;font-size:12px;color:var(--muted)">${JSON.parse(typeof c.fields==='string'?c.fields:'[]').map(f=>escapeHtml(f.label)).join(', ')||'—'}</td>
         <td style="padding:8px 12px;font-size:12px;color:var(--dim)">${c.createdAt?.slice(0,10)||'—'}</td>
         <td style="padding:8px 12px">${!c.reviewed?`<button class="btn" style="font-size:12px;padding:4px 10px" onclick="admMarkReviewed('${c.id}')">Mark reviewed</button>`:'<span style="color:#4caf7d;font-size:13px">✓</span>'}</td>
       </tr>`).join('')}</tbody>
@@ -1714,7 +1721,7 @@ function openAccountSettings() {
   openModal('Account settings', `
     <div class="modal-field">
       <div class="modal-label">Display name</div>
-      <input class="modal-input" id="acct-name" value="${currentUser.name || ''}">
+      <input class="modal-input" id="acct-name" value="${escapeHtml(currentUser.name || '')}">
     </div>
     <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border)">
       <div style="font-size:11px;font-weight:600;color:var(--dim);letter-spacing:.06em;text-transform:uppercase;margin-bottom:12px">Change password</div>
@@ -1961,9 +1968,9 @@ async function renderTemplatesView() {
       </div>` : '';
     return `<div class="template-tile" style="position:relative" onclick="installTemplate('${t.id}',this)">
       ${updateBadge}
-      <div style="font-size:28px;margin-bottom:8px">${t.icon || '📁'}</div>
-      <div style="font-weight:600;font-size:14px;margin-bottom:4px">${t.name}</div>
-      <div style="font-size:12px;color:var(--muted);flex:1">${t.description || ''}</div>
+      <div style="font-size:28px;margin-bottom:8px">${escapeHtml(t.icon) || '📁'}</div>
+      <div style="font-weight:600;font-size:14px;margin-bottom:4px">${escapeHtml(t.name)}</div>
+      <div style="font-size:12px;color:var(--muted);flex:1">${escapeHtml(t.description)}</div>
       ${actions}
     </div>`;
   }
@@ -1994,9 +2001,9 @@ async function openTemplateBrowser(targetCb) {
     return `<div class="record-card" style="cursor:pointer;flex-direction:column;align-items:flex-start;gap:2px" onclick="installTemplate('${t.id}',this)">
       <div style="display:flex;align-items:center;gap:8px">
         <span style="font-size:18px">${t.icon || '📁'}</span>
-        <span style="font-weight:600;font-size:13px">${t.name}</span>
+        <span style="font-weight:600;font-size:13px">${escapeHtml(t.name)}</span>
       </div>
-      <div style="font-size:11px;color:var(--muted)">${t.description || ''}</div>
+      <div style="font-size:11px;color:var(--muted)">${escapeHtml(t.description)}</div>
       ${byline}
     </div>`;
   }
@@ -2039,7 +2046,7 @@ async function installTemplate(templateId, triggerEl) {
     if (!tpl) return;
     const area = await api('POST', '/api/areas', {
       title: tpl.name, color: tpl.color, icon: tpl.icon,
-      order: DB.areas.length, parentId: null,
+      order: DB.areas.length, parentId: null, template: tpl.source === 'system' ? tpl.id : undefined,
     });
     DB.areas.push(area);
     rebuildLookupCaches();
@@ -2058,7 +2065,7 @@ async function installTemplate(templateId, triggerEl) {
     navigate('area', area.id);
     const t = document.createElement('div');
     t.style.cssText = 'position:fixed;bottom:24px;right:24px;background:var(--bg2);border:1px solid var(--border2);border-radius:8px;padding:12px 18px;font-size:13px;color:var(--text);z-index:9999;display:flex;align-items:center;gap:10px;box-shadow:0 4px 16px rgba(0,0,0,.3)';
-    t.innerHTML = `<span style="color:var(--green)">✓</span><span><b>${tpl.name}</b> added to your areas</span>`;
+    t.innerHTML = `<span style="color:var(--green)">✓</span><span><b>${escapeHtml(tpl.name)}</b> added to your areas</span>`;
     document.body.appendChild(t); setTimeout(() => t.remove(), 4000);
   } catch (err) {
     if (tile) { tile.style.opacity = ''; tile.style.pointerEvents = ''; delete tile.dataset.installing; tile.querySelector('[style*="inset"]')?.remove(); }
@@ -2090,7 +2097,7 @@ function openAreaWidgetsModal(areaId) {
         <div class="widget-toggle-grid" style="margin-bottom:8px">${widgets.map(d => `
           <div class="widget-toggle${active.has(d.id) ? ' active' : ''}" onclick="toggleAreaWidget('${areaId}','${d.id}',this)">
             <span style="font-size:28px">${d.icon}</span>
-            <span class="widget-toggle-label">${d.label}</span>
+            <span class="widget-toggle-label">${escapeHtml(d.label)}</span>
             <span class="widget-toggle-dot"></span>
           </div>`).join('')}
         </div>
@@ -2102,7 +2109,7 @@ function openAreaWidgetsModal(areaId) {
     ? `<div style="margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--border1)">
         <div style="font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;margin-bottom:8px">Active</div>
         <div style="display:flex;flex-wrap:wrap;gap:6px">${activeAreaPills.map(d =>
-          `<span style="background:var(--accent);color:#fff;border-radius:20px;padding:3px 10px;font-size:12px">${d.icon} ${d.label}</span>`
+          `<span style="background:var(--accent);color:#fff;border-radius:20px;padding:3px 10px;font-size:12px">${d.icon} ${escapeHtml(d.label)}</span>`
         ).join('')}</div>
       </div>`
     : '';
@@ -2133,7 +2140,7 @@ function toggleAreaWidget(areaId, widgetId, el) {
 function promptSaveAsTemplate(area) {
   openModal('Save as template', `
     <div class="modal-field"><div class="modal-label">Template name</div>
-      <input class="modal-input" id="save-tpl-name" value="${area?.title || ''}" autofocus>
+      <input class="modal-input" id="save-tpl-name" value="${escapeHtml(area?.title || '')}" autofocus>
     </div>
     <div class="modal-field"><div class="modal-label">Description</div>
       <input class="modal-input" id="save-tpl-desc" placeholder="What is this area for?">

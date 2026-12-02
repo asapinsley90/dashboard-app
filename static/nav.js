@@ -141,7 +141,7 @@ function getAreaSubitems(areaId) {
   if (children.length > 0) {
     return children.map(a => ({ label: a.title, areaId: a.id, type: 'area' }));
   }
-  if (areaId === 'area-jobs') {
+  if (isJobsArea(areaId)) {
     return [
       { label: 'Active', filter: 'active', type: 'filter' },
       { label: 'Applied', filter: 'applied', type: 'filter' },
@@ -171,9 +171,9 @@ function renderSidebar() {
       const itemsHTML = subs.map(s => {
         if (s.type === 'area') {
           const isSubActive = currentAreaId === s.areaId;
-          return `<div class="sidebar-subitem ${isSubActive?'active':''}" data-area="${s.areaId}" data-area-link="${s.areaId}">${s.label}</div>`;
+          return `<div class="sidebar-subitem ${isSubActive?'active':''}" data-area="${s.areaId}" data-area-link="${s.areaId}">${escapeHtml(s.label)}</div>`;
         } else {
-          return `<div class="sidebar-subitem ${currentFilter===s.filter?'active':''}" data-filter-link data-area-id="${area.id}" data-filter="${s.filter}">${s.label}</div>`;
+          return `<div class="sidebar-subitem ${currentFilter===s.filter?'active':''}" data-filter-link data-area-id="${area.id}" data-filter="${s.filter}">${escapeHtml(s.label)}</div>`;
         }
       }).join('');
       subsHTML = `<div class="sidebar-subitems visible" id="subitems-${area.id}">${itemsHTML}</div>`;
@@ -182,7 +182,7 @@ function renderSidebar() {
     }
     return `<div class="sidebar-item ${isActive?'active':''}" data-area="${area.id}" data-area-link="${area.id}" oncontextmenu="showAreaCtxMenu(event,'${area.id}')">
       <div class="sidebar-dot" style="background:${area.color}"></div>
-      <span class="sidebar-item-title" ondblclick="renameArea(event,'${area.id}')">${area.title}</span>
+      <span class="sidebar-item-title" ondblclick="renameArea(event,'${area.id}')">${escapeHtml(area.title)}</span>
       ${count > 0 ? `<span class="sidebar-badge">${count}</span>` : ''}
     </div>${subsHTML}`;
   }).join('');
@@ -199,7 +199,7 @@ function renderSidebar() {
       return `<div class="area-card" data-area-link="${area.id}">
         <div class="area-card-head">
           <div class="area-card-dot" style="background:${area.color}"></div>
-          <div class="area-card-name">${area.title}</div>
+          <div class="area-card-name">${escapeHtml(area.title)}</div>
         </div>
         <div class="area-card-sub">${sub}</div>
       </div>`;
@@ -237,15 +237,16 @@ function setAreaFilter(areaId, filter) {
 }
 
 function areaSubtitle(area, records) {
-  if (area.id === 'area-jobs') {
+  const kind = areaKind(area);
+  if (kind === 'jobs') {
     const active = records.filter(r => ['interviewing','awaiting'].includes(r.status)).length;
     const applied = records.filter(r => r.status === 'applied').length;
     return `${active} active · ${applied} applied`;
   }
-  if (area.id === 'area-health') return 'Get back to the gym · Lose weight, get stronger';
-  if (area.id === 'area-home') return 'Maintenance · Chores · House buying';
-  if (area.id === 'area-projects') return `${records.length} projects`;
-  if (area.id === 'area-finances') return 'Budget · Investments · Tracking';
+  if (kind === 'health') return 'Get back to the gym · Lose weight, get stronger';
+  if (kind === 'home') return 'Maintenance · Chores · House buying';
+  if (kind === 'projects') return `${records.length} projects`;
+  if (kind === 'finances') return 'Budget · Investments · Tracking';
   return `${records.length} records`;
 }
 

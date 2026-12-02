@@ -3,6 +3,20 @@ let DB = { areas: [], records: [], reviews: [] };
 // Active (non-deleted) records and areas — use these everywhere except Recently Deleted
 function liveRecords() { return DB.records.filter(r => !r.deletedAt); }
 function liveAreas()   { return DB.areas.filter(a => !a.deletedAt); }
+// What kind of area this is ('jobs', 'health', 'home', 'finances', 'projects', ...), or null.
+// Areas installed from a system template carry `template: 'tpl-<kind>'`; the original seeded
+// areas use ids like 'area-<kind>'. Older template-installed job areas are detected by their records.
+function areaKind(areaOrId) {
+  const area = typeof areaOrId === 'string' ? DB.areas.find(a => a.id === areaOrId) : areaOrId;
+  const id = area?.id || (typeof areaOrId === 'string' ? areaOrId : '');
+  if (area?.template?.startsWith('tpl-')) return area.template.slice(4);
+  if (id.startsWith('area-')) return id.slice(5);
+  if (id && DB.records.some(r => r.areaId === id && r.type === 'job' && !r.deletedAt)) return 'jobs';
+  return null;
+}
+function isJobsArea(areaOrId) { return areaKind(areaOrId) === 'jobs'; }
+// First jobs area, used as the default home for companies created outside an area
+function defaultJobsAreaId() { return liveAreas().find(a => isJobsArea(a))?.id || liveAreas()[0]?.id; }
 let TYPE_SCHEMAS = [];  // { id, name, icon, fields: [{key,label,type,order}], is_custom }
 let currentView = 'dashboard';
 let currentAreaId = null;

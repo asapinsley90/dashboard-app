@@ -100,7 +100,7 @@ function buildDashSections() {
     wrap.innerHTML = `
       <div class="dash-section-drag-header dash-collapsible" data-widget-collapse="${id}" title="Click to collapse · Drag to reorder">
         <span class="drag-grip">&#8942;</span>
-        <span class="dash-section-label" style="margin:0;flex:1">${widget.label}</span>
+        <span class="dash-section-label" style="margin:0;flex:1">${escapeHtml(widget.label)}</span>
         <span class="dash-collapse-chevron" style="color:var(--dim);font-size:10px;margin-right:4px">${isCollapsed ? '▸' : '▾'}</span>
         ${actionBtn}
         <button class="dash-section-hide-btn" onclick="event.stopPropagation();hideDashWidget('${id}')" title="Hide section">&#x2715;</button>
@@ -150,7 +150,7 @@ function buildDashSections() {
     const bar = document.createElement('div');
     bar.className = 'dash-hidden-bar';
     bar.innerHTML = hiddenWidgets.map(w =>
-      `<button class="btn btn-sm dash-restore-btn" onclick="showDashWidget('${w.id}')">+ ${w.label}</button>`
+      `<button class="btn btn-sm dash-restore-btn" onclick="showDashWidget('${w.id}')">+ ${escapeHtml(w.label)}</button>`
     ).join('');
     col.appendChild(bar);
   }
@@ -296,10 +296,10 @@ function renderTodayStrip() {
     return `<div class="attention-item" data-record-link data-area-id="${ev.areaId}" data-record-id="${ev.id}" style="${i===0?'border-top:none;padding-top:0':''}">
       <div class="a-dot" style="background:${area?.color||catColor[cat]||'var(--accent)'}"></div>
       <div class="a-body">
-        <div class="a-title">${ev.title}</div>
-        <div class="a-sub">${ev.fields.time ? fmtTime(ev.fields.time) : 'All day'}${ev.fields.location ? ' · ' + ev.fields.location : ''}</div>
+        <div class="a-title">${escapeHtml(ev.title)}</div>
+        <div class="a-sub">${ev.fields.time ? fmtTime(ev.fields.time) : 'All day'}${ev.fields.location ? ' · ' + escapeHtml(ev.fields.location) : ''}</div>
       </div>
-      <span class="a-tag" data-area-link="${ev.areaId}">${area?.title || cat}</span>
+      <span class="a-tag" data-area-link="${ev.areaId}">${escapeHtml(area?.title || cat)}</span>
     </div>`;
   }).join('');
 }
@@ -326,10 +326,10 @@ function renderThisWeekStrip() {
     return `<div class="attention-item" data-record-link data-area-id="${ev.areaId}" data-record-id="${ev.id}">
       <div class="a-dot" style="background:${area?.color || 'var(--accent)'}"></div>
       <div class="a-body">
-        <div class="a-title">${ev.title}</div>
-        <div class="a-sub">${formatDate(ev.fields.date)}${ev.fields.time ? ' · ' + fmtTime(ev.fields.time) : ''}${ev.fields.location ? ' · ' + ev.fields.location : ''}</div>
+        <div class="a-title">${escapeHtml(ev.title)}</div>
+        <div class="a-sub">${formatDate(ev.fields.date)}${ev.fields.time ? ' · ' + fmtTime(ev.fields.time) : ''}${ev.fields.location ? ' · ' + escapeHtml(ev.fields.location) : ''}</div>
       </div>
-      <span class="a-tag" data-area-link="${ev.areaId}">${area?.title || 'Event'}</span>
+      <span class="a-tag" data-area-link="${ev.areaId}">${escapeHtml(area?.title || 'Event')}</span>
     </div>`;
   }).join('');
 }
@@ -348,7 +348,7 @@ function renderAttention() {
       <div class="a-dot" style="background:${a.color};cursor:${a.recordId?'pointer':'default'}"
         ${a.recordId ? `data-ctx-record-id="${a.recordId}"` : ''}></div>
       <div class="a-body">
-        <div class="a-title">${a.title}</div>
+        <div class="a-title">${escapeHtml(a.title)}</div>
         <div class="a-sub">${a.sub}</div>
       </div>
       ${a.tag ? `<span class="a-tag" style="cursor:pointer;background:${areaBg};border:1px solid ${areaBorder};color:${areaText}" data-area-link="${a.areaId||''}">${a.tag}</span>` : ''}
@@ -456,7 +456,7 @@ function renderAreaView(areaId) {
         return `<div class="area-card" data-area-link="${child.id}" style="cursor:pointer">
           <div class="area-card-head">
             <div class="area-card-dot" style="background:${child.color||area.color}"></div>
-            <div class="area-card-name">${child.title}</div>
+            <div class="area-card-name">${escapeHtml(child.title)}</div>
           </div>
           <div class="area-card-sub">${active} active record${active!==1?'s':''}</div>
         </div>`;
@@ -482,7 +482,7 @@ function renderAreaView(areaId) {
 
   if (btnEl) {
     btnEl.innerHTML = '';
-    if (areaId === 'area-jobs') {
+    if (isJobsArea(areaId)) {
       const b1 = document.createElement('button');
       b1.className = 'btn btn-sm'; b1.style.color = 'var(--muted)';
       b1.textContent = '+ Add company';
@@ -518,7 +518,7 @@ function renderAreaView(areaId) {
   const records = DB.records.filter(r => r.areaId === areaId && !r.deletedAt);
   const el = document.getElementById('area-view-records');
 
-  if (areaId === 'area-jobs') {
+  if (isJobsArea(areaId)) {
     el.innerHTML = renderJobList(records, currentFilter);
   } else if (currentFilter === 'active') {
     const filtered = records.filter(r => r.status !== 'archived' && r.status !== 'completed');
@@ -611,22 +611,22 @@ function renderJobList(records, filter) {
   if (filter === 'applied') {
     const recs = records.filter(r => r.type==='job' && r.status==='applied');
     return collapsibleGroup('Applied — no response', recs, true, 'applied') +
-      `<div style="margin-top:8px"><button class="btn btn-sm" onclick="currentFilter=null;renderAreaView('area-jobs')">← All</button></div>`;
+      `<div style="margin-top:8px"><button class="btn btn-sm" onclick="currentFilter=null;renderAreaView(currentAreaId)">← All</button></div>`;
   }
   if (filter === 'archived') {
     const recs = records.filter(r => r.type==='job' && r.status==='rejected');
     return collapsibleGroup('Archived / Rejected', recs, true, 'archived') +
-      `<div style="margin-top:8px"><button class="btn btn-sm" onclick="currentFilter=null;renderAreaView('area-jobs')">← All</button></div>`;
+      `<div style="margin-top:8px"><button class="btn btn-sm" onclick="currentFilter=null;renderAreaView(currentAreaId)">← All</button></div>`;
   }
   if (filter === 'contacts') {
     const recs = records.filter(r => r.type==='contact');
     return `<div class="dash-section-label" style="margin-bottom:10px">Contacts</div>
       <div class="contacts-grid">${recs.map(r=>`<div class="contact-card" data-record-link data-area-id="${r.areaId}" data-record-id="${r.id}">
-        <div class="contact-card-name">👤 ${r.title}</div>
-        <div class="contact-card-sub">${r.fields.role||''}${r.fields.company?' · '+r.fields.company:''}</div>
+        <div class="contact-card-name">👤 ${escapeHtml(r.title)}</div>
+        <div class="contact-card-sub">${escapeHtml(r.fields.role||'')}${r.fields.company?' · '+escapeHtml(r.fields.company):''}</div>
       </div>`).join('')}</div>
       <div style="margin-top:8px"><button class="btn btn-sm btn-p btn-xs" onclick="promptAddRecord('contact')">+ Add contact</button></div>
-      <div style="margin-top:8px"><button class="btn btn-sm" onclick="currentFilter=null;renderAreaView('area-jobs')">← All</button></div>`;
+      <div style="margin-top:8px"><button class="btn btn-sm" onclick="currentFilter=null;renderAreaView(currentAreaId)">← All</button></div>`;
   }
 
   // Default: active view + collapsed applied/archived
@@ -678,8 +678,8 @@ function jobCard(r) {
   return `<div class="record-card" data-record-link data-area-id="${r.areaId}" data-record-id="${r.id}">
     <div class="record-card-icon">💼</div>
     <div class="record-card-body">
-      <div class="record-card-title">${r.title}</div>
-      <div class="record-card-sub">${r.fields.role}${r.fields.salary ? ' · ' + r.fields.salary : ''}${nextI ? ' · Next: ' + formatDate(nextI.date) : ''}</div>
+      <div class="record-card-title">${escapeHtml(r.title)}</div>
+      <div class="record-card-sub">${escapeHtml(r.fields.role)}${r.fields.salary ? ' · ' + escapeHtml(r.fields.salary) : ''}${nextI ? ' · Next: ' + formatDate(nextI.date) : ''}</div>
     </div>
     <div class="record-card-right">
       <span class="badge ${statusBadge[r.status] || 'badge-gray'}">${statusLabel[r.status] || r.status}</span>
@@ -704,7 +704,7 @@ function recordCard(r) {
   return `<div class="record-card" data-record-link data-area-id="${r.areaId}" data-record-id="${r.id}">
     ${cardIcon}
     <div class="record-card-body">
-      <div class="record-card-title">${r.title}</div>
+      <div class="record-card-title">${escapeHtml(r.title)}</div>
       ${sub ? `<div class="record-card-sub">${sub}</div>` : ''}
     </div>
     <div class="record-card-right">${right}</div>
@@ -1053,7 +1053,7 @@ function renderCreditCardSummaryWidget(calPanel, ccAccounts, areaId) {
       ${nextDue && nextDue.daysUntilDue !== null && nextDue.daysUntilDue <= 7 ? `
       <div style="background:${nextDue.daysUntilDue <= 3 ? '#e5363618' : '#f0b42918'};border:1px solid ${nextDue.daysUntilDue <= 3 ? 'var(--red)' : '#f0b429'};border-radius:7px;padding:7px 10px;margin-bottom:10px;font-size:11px">
         <span style="font-weight:600;color:${nextDue.daysUntilDue <= 3 ? 'var(--red)' : '#f0b429'}">${nextDue.daysUntilDue <= 0 ? (nextDue.daysUntilDue < 0 ? `Overdue ${Math.abs(nextDue.daysUntilDue)}d` : 'Due today') : `Due in ${nextDue.daysUntilDue}d`}</span>
-        <span style="color:var(--text)"> — ${nextDue.r.title}: ${nextDue.stmt ? fmt(Number(nextDue.stmt.balance)||0) : '?'} by ${nextDue.dueDate}</span>
+        <span style="color:var(--text)"> — ${escapeHtml(nextDue.r.title)}: ${nextDue.stmt ? fmt(Number(nextDue.stmt.balance)||0) : '?'} by ${nextDue.dueDate}</span>
       </div>` : ''}
 
       ${cards.map(c => {
@@ -1064,9 +1064,9 @@ function renderCreditCardSummaryWidget(calPanel, ccAccounts, areaId) {
         const uCol = util === null ? 'var(--muted)' : util >= 50 ? 'var(--red)' : util >= 30 ? '#f0b429' : 'var(--green)';
         return `<div style="margin-bottom:10px;cursor:pointer" data-record-link data-area-id="${c.r.areaId}" data-record-id="${c.r.id}">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:2px">
-            <span style="font-size:12px;font-weight:500">${c.r.title}</span>
+            <span style="font-size:12px;font-weight:500">${escapeHtml(c.r.title)}</span>
             <div style="display:flex;align-items:center;gap:8px">
-              <span style="font-size:10px;color:${s.color}">${s.dot} ${s.label}</span>
+              <span style="font-size:10px;color:${s.color}">${s.dot} ${escapeHtml(s.label)}</span>
               <span style="font-size:12px;font-weight:600">${c.stmt ? fmt(bal) : '—'}</span>
             </div>
           </div>
@@ -1118,11 +1118,11 @@ function renderAreaCCDetailsWidget(calPanel, accounts, areaId) {
     const utilColor = util >= 80 ? 'var(--red)' : util >= 50 ? '#f0b429' : 'var(--green)';
     const minPay = stmt?.minPayment ? fmt(stmt.minPayment) : '—';
     const dueDate = stmt?.dueDate || r.fields.dueDate || null;
-    const autopay = r.fields.autopayDate ? `Autopay ${r.fields.autopayDate}` : r.fields.autopayStatus || '';
-    const apr = r.fields.apr ? `${r.fields.apr}% APR` : '';
+    const autopay = r.fields.autopayDate ? `Autopay ${escapeHtml(r.fields.autopayDate)}` : r.fields.autopayStatus || '';
+    const apr = r.fields.apr ? `${escapeHtml(r.fields.apr)}% APR` : '';
     return `<div style="padding:6px 0;border-bottom:1px solid var(--border);cursor:pointer" data-record-link data-area-id="${r.areaId}" data-record-id="${r.id}">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px">
-        <span style="font-weight:500;font-size:13px">${r.title}</span>
+        <span style="font-weight:500;font-size:13px">${escapeHtml(r.title)}</span>
         <span style="font-size:12px;font-weight:600">${fmt(balance)}${limit ? ` / ${fmt(limit)}` : ''}</span>
       </div>
       <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-bottom:4px">
@@ -1145,12 +1145,12 @@ function renderAreaHistoryWidget(calPanel, accounts, areaId) {
   div.className = 'dash-widget';
   const rows = accounts.map(r => {
     const hist = (r.fields.history||[]).slice().sort((a,b)=>b.month.localeCompare(a.month)).slice(0,3);
-    if (!hist.length) return `<div style="padding:4px 0;font-size:12px;color:var(--text-muted)">${r.name}: no history</div>`;
+    if (!hist.length) return `<div style="padding:4px 0;font-size:12px;color:var(--text-muted)">${escapeHtml(r.name)}: no history</div>`;
     const latest = hist[0];
     const bal = Number(latest.endBalance)||0;
     return `<div style="padding:6px 0;border-bottom:1px solid var(--border);cursor:pointer" onclick="openRecord('${r.id}')">
       <div style="display:flex;justify-content:space-between">
-        <span style="font-weight:500;font-size:13px">${r.name}</span>
+        <span style="font-weight:500;font-size:13px">${escapeHtml(r.name)}</span>
         <span style="font-weight:600">${fmt(bal)}</span>
       </div>
       <div style="font-size:11px;color:var(--text-muted)">${latest.month} · ${hist.length} months tracked</div>
@@ -1179,7 +1179,7 @@ function renderAreaBalanceChartWidget(calPanel, accounts, areaId) {
       </div>`;
     }).join('');
     return `<div style="padding:6px 0;border-bottom:1px solid var(--border);cursor:pointer" onclick="openRecord('${r.id}')">
-      <div style="font-weight:500;font-size:12px;margin-bottom:6px">${r.name}</div>
+      <div style="font-weight:500;font-size:12px;margin-bottom:6px">${escapeHtml(r.name)}</div>
       <div style="display:flex;gap:2px;align-items:flex-end;height:60px">${bars}</div>
     </div>`;
   }).filter(Boolean).join('');
@@ -1204,7 +1204,7 @@ function renderAreaIRAWidget(calPanel, accounts) {
       const color = done ? 'var(--green)' : pct >= 75 ? '#f0b429' : 'var(--accent)';
       return `<div style="margin-bottom:8px;cursor:pointer" data-record-link data-area-id="${r.areaId}" data-record-id="${r.id}">
         <div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:3px">
-          <span style="color:var(--text)">${r.title}</span>
+          <span style="color:var(--text)">${escapeHtml(r.title)}</span>
           <span style="color:${done?'var(--green)':'var(--muted)'}">${done?'✓':'$'+contrib.toLocaleString()+' / $'+lim.toLocaleString()}</span>
         </div>
         <div style="height:4px;background:var(--bg3);border-radius:2px"><div style="height:4px;width:${pct}%;background:${color};border-radius:2px"></div></div>
@@ -1231,7 +1231,7 @@ function renderArea401kWidget(calPanel, accounts) {
       const color = done ? 'var(--green)' : pct >= 75 ? '#f0b429' : 'var(--accent)';
       return `<div style="margin-bottom:8px;cursor:pointer" data-record-link data-area-id="${r.areaId}" data-record-id="${r.id}">
         <div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:3px">
-          <span style="color:var(--text)">${r.title}</span>
+          <span style="color:var(--text)">${escapeHtml(r.title)}</span>
           <span style="color:${done?'var(--green)':'var(--muted)'}">${done?'✓':'$'+contrib.toLocaleString()+' / $'+lim.toLocaleString()}</span>
         </div>
         <div style="height:4px;background:var(--bg3);border-radius:2px"><div style="height:4px;width:${pct}%;background:${color};border-radius:2px"></div></div>
@@ -1259,7 +1259,7 @@ function renderAreaHSAWidget(calPanel, accounts) {
       const color = done ? 'var(--green)' : pct >= 75 ? '#f0b429' : 'var(--accent)';
       return `<div style="margin-bottom:8px;cursor:pointer" data-record-link data-area-id="${r.areaId}" data-record-id="${r.id}">
         <div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:3px">
-          <span style="color:var(--text)">${r.title}</span>
+          <span style="color:var(--text)">${escapeHtml(r.title)}</span>
           <span style="color:${done?'var(--green)':'var(--muted)'}">${done?'✓':'$'+contrib.toLocaleString()+' / $'+lim.toLocaleString()}</span>
         </div>
         <div style="height:4px;background:var(--bg3);border-radius:2px"><div style="height:4px;width:${pct}%;background:${color};border-radius:2px"></div></div>
