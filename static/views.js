@@ -300,8 +300,6 @@ async function renderDocumentsView(){
 }
 function deleteToast(label, onUndo) {
   document.getElementById('delete-toast')?.remove();
-  document.getElementById('tour-tip-bubble')?.remove();
-  document.getElementById('tour-tip-halo')?.remove();
   const t = document.createElement('div');
   t.id = 'delete-toast';
   t.style.cssText = 'position:fixed;bottom:24px;right:24px;background:var(--bg2);border:1px solid var(--border2);border-radius:8px;padding:10px 16px;font-size:13px;color:var(--text);z-index:9999;display:flex;align-items:center;gap:12px;box-shadow:0 4px 16px rgba(0,0,0,.3)';
@@ -1273,7 +1271,6 @@ async function createJobRecord(areaId,dataStr,url){
   const title=data.company||data.role||'New Job';
   const rec=await api('POST','/api/records',{type:'job',areaId,title,status:'applied',urgency:'new',priority:3,fields:{role:data.role||'',salary:data.salary||'',location:data.location||'',appliedDate:'',source:'',postingUrl:url||'',resumeUsed:'',coverLetterUsed:'',jobDescription:data.description||'',notes:''},contacts:[],interviews:[],documents:[],notes:[]});
   DB.records.push(rec);
-  assistantNotify('record-created', rec);
   closeModal();document.getElementById('modal').style.maxWidth='';renderSidebar();
   if(data.company)checkAndPromptCompany(rec.id,data.company);
   navigate('record',areaId,rec.id);
@@ -1313,9 +1310,6 @@ async function setUrgency(recordId,level){
   const r=DB.records.find(r=>r.id===recordId);if(!r)return;
   const prev=r.urgency||'none';
   r.urgency=level;
-  tourNotify('urgency-changed');
-  if (level === 'none') tourNotify('urgency-cleared');
-  if (level === 'urgent') tourNotify('urgency-set-urgent');
   renderSidebar();
   if(currentView==='record')renderRecordView(recordId);
   if(currentView==='dashboard')renderAttention();
@@ -1421,7 +1415,6 @@ function showAreaCtxMenu(e, areaId) {
     };
     deleteToast(label, restoreFn);
     pushUndo(label, restoreFn, redeleteFn);
-    showTourTip('delete-undo', '#delete-toast', 'Deleted', 'Press <b>Ctrl+Z</b> to restore within 24 hours, or find it in <b>History → Recently Deleted</b>.', 'top');
 
     api('DELETE', `/api/areas/${areaId}`).catch(() => {
       DB.areas = DB.areas.map(a => (a.id === areaId || childIds.includes(a.id)) ? { ...a, deletedAt: null } : a);
@@ -1444,24 +1437,18 @@ function showRecordCtxMenu(e,recordId){
   const addH=t=>{const h=document.createElement('div');h.className='ctx-header';h.textContent=t;menu.appendChild(h);};
   const addD=()=>{const d=document.createElement('div');d.className='ctx-divider';menu.appendChild(d);};
   const addI=(label,fn,cls,disabled)=>{const i=document.createElement('div');i.className='ctx-item'+(cls?' '+cls:'')+(disabled?' dim':'');i.textContent=label;if(disabled)i.style.pointerEvents='none';else i.onclick=()=>{fn();closeCtxMenu();};menu.appendChild(i);};
-  const tourStepId = window.tour?.active ? (window.TOUR_STEPS?.[window.tour.step]?.id) : null;
-  const forceUrgent = tourStepId === 'dash-attention-explain';
-  const forceNone   = tourStepId === 'urgency-clear';
   addH('Urgency');
   urgencyOpts.forEach(u=>{
-    const isTourTarget = (forceUrgent && u.val==='urgent') || (forceNone && u.val==='none');
-    const dimmed = (forceUrgent || forceNone) && !isTourTarget;
-    addI((urgency===u.val?'✔ ':'')+u.label,()=>setUrgency(recordId,u.val),urgency===u.val?'checked':'',dimmed);
+    addI((urgency===u.val?'✔ ':'')+u.label,()=>setUrgency(recordId,u.val),urgency===u.val?'checked':'');
   });
   addD();addH('Status');
-  const forceStatus = forceUrgent || forceNone;
-  statusOpts.forEach(s=>addI((r.status===s?'✔ ':'')+s.charAt(0).toUpperCase()+s.slice(1),()=>setRecordStatus(recordId,s),r.status===s?'checked':s==='archived'?'dim':'',forceStatus));
+  statusOpts.forEach(s=>addI((r.status===s?'✔ ':'')+s.charAt(0).toUpperCase()+s.slice(1),()=>setRecordStatus(recordId,s),r.status===s?'checked':s==='archived'?'dim':''));
   addD();
-  addI('→ Open record',()=>navigate('record',r.areaId,recordId),'',forceStatus);
+  addI('→ Open record',()=>navigate('record',r.areaId,recordId));
   addD();
   addI('Delete record', async () => {
     await deleteRecord(recordId);
-  }, 'danger', forceStatus);
+  }, 'danger');
   addI('Move to area…', () => {
     const leafAreas = DB.areas.filter(a => !DB.areas.some(b => b.parentId === a.id));
     const opts = leafAreas.map(a => {
@@ -1496,224 +1483,6 @@ async function confirmMoveRecord(recordId, btn) {
   if (r) r.areaId = newAreaId;
   if (currentView === 'record') navigate('record', newAreaId, recordId);
   else renderAreaView(currentAreaId);
-}
-
-// ── ADMIN ─────────────────────────────────────────────────────────────────────
-function navigateAdmin() {
-  const saved = localStorage.getItem('admin_token');
-  if (saved) { navigate('admin'); return; }
-  openModal('Admin panel', `
-    <div class="modal-field">
-      <div class="modal-label">Admin token</div>
-      <input class="modal-input" id="admin-token-input" type="password" placeholder="Enter ADMIN_TOKEN">
-    </div>
-    <div style="font-size:12px;color:var(--muted)">Saved in this browser — you won't be asked again.</div>`,
-    [{ label: 'Open', primary: true, onclick: () => {
-      const token = document.getElementById('admin-token-input').value.trim();
-      if (!token) return;
-      localStorage.setItem('admin_token', token);
-      closeModal();
-      navigate('admin');
-    }},
-    { label: 'Cancel', onclick: closeModal }]);
-  setTimeout(() => document.getElementById('admin-token-input')?.focus(), 50);
-}
-
-function _adminH() {
-  return { 'Content-Type': 'application/json', 'x-admin-token': localStorage.getItem('admin_token') || '' };
-}
-
-async function renderAdminView() {
-  const el = document.getElementById('admin-view-content');
-  el.innerHTML = `
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:28px">
-      <div style="font-size:18px;font-weight:600">Admin</div>
-      <button class="btn" style="font-size:12px" onclick="localStorage.removeItem('admin_token');navigate('dashboard')">Clear token</button>
-    </div>
-    <div style="font-size:11px;font-weight:600;color:var(--dim);letter-spacing:.06em;text-transform:uppercase;margin-bottom:10px">Instance stats</div>
-    <div id="adm-stats" style="background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:16px;margin-bottom:24px;color:var(--muted);font-size:13px">Loading...</div>
-
-    <div style="font-size:11px;font-weight:600;color:var(--dim);letter-spacing:.06em;text-transform:uppercase;margin-bottom:10px">Waitlist</div>
-    <div id="adm-waitlist" style="margin-bottom:24px;color:var(--muted);font-size:13px">Loading...</div>
-
-    <div style="font-size:11px;font-weight:600;color:var(--dim);letter-spacing:.06em;text-transform:uppercase;margin-bottom:10px">Tenants</div>
-    <div id="adm-tenants" style="margin-bottom:24px;color:var(--muted);font-size:13px">Loading...</div>
-
-    <div style="font-size:11px;font-weight:600;color:var(--dim);letter-spacing:.06em;text-transform:uppercase;margin-bottom:10px">Provision new tenant</div>
-    <div style="background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:16px;margin-bottom:24px">
-      <div class="modal-field"><div class="modal-label">Customer name</div><input class="modal-input" id="adm-p-name" placeholder="Jane Smith"></div>
-      <div class="modal-field"><div class="modal-label">Customer email</div><input class="modal-input" id="adm-p-email" type="email" placeholder="jane@example.com"></div>
-      <div class="modal-field"><div class="modal-label">Service name (Render, must be unique)</div><input class="modal-input" id="adm-p-svc" placeholder="dashboard-jane" value="dashboard-"></div>
-      <button class="btn btn-p" onclick="admProvision()">Provision instance</button>
-      <div id="adm-p-status" style="font-size:12px;margin-top:10px;color:var(--muted)"></div>
-    </div>
-
-    <div style="font-size:11px;font-weight:600;color:var(--dim);letter-spacing:.06em;text-transform:uppercase;margin-bottom:10px">Pending template submissions</div>
-    <div id="adm-pending" style="margin-bottom:24px;color:var(--muted);font-size:13px">Loading...</div>
-
-    <div style="font-size:11px;font-weight:600;color:var(--dim);letter-spacing:.06em;text-transform:uppercase;margin-bottom:10px">Schema changes</div>
-    <div id="adm-schema" style="margin-bottom:24px;color:var(--muted);font-size:13px">Loading...</div>`;
-
-  admLoadStats();
-  admLoadWaitlist();
-  admLoadTenants();
-  admLoadPending();
-  admLoadSchema();
-}
-
-async function admLoadStats() {
-  const res = await fetch('/admin/api/stats', { headers: _adminH() });
-  const d = await res.json();
-  const el = document.getElementById('adm-stats'); if (!el) return;
-  if (d.error) { el.innerHTML = `<span style="color:var(--red)">${escapeHtml(d.error)}</span>`; return; }
-  el.innerHTML = `<table style="width:100%;border-collapse:collapse">
-    ${[['Areas',d.areas],['Records',d.records],['Reviews',d.reviews],['Documents',d.documents],['User name',d.userName||'—'],['Onboarding step',d.onboardingStep||'—']].map(([k,v])=>`
-    <tr><td style="padding:5px 0;color:var(--muted);font-size:13px;width:160px">${k}</td><td style="padding:5px 0;font-size:13px">${escapeHtml(v)}</td></tr>`).join('')}
-  </table>`;
-}
-
-async function admLoadWaitlist() {
-  const res = await fetch('/admin/api/waitlist', { headers: _adminH() });
-  const list = await res.json();
-  const el = document.getElementById('adm-waitlist'); if (!el) return;
-  if (!list.length) { el.innerHTML = '<div style="color:var(--dim);font-size:13px">No waitlist requests yet.</div>'; return; }
-  el.innerHTML = `<div style="background:var(--bg2);border:1px solid var(--border);border-radius:10px;overflow:hidden">
-    <table style="width:100%;border-collapse:collapse">
-      <thead><tr>${['Name','Email','Status','Requested',''].map(h=>`<th style="padding:8px 12px;text-align:left;font-size:11px;font-weight:600;color:var(--dim);letter-spacing:.06em;text-transform:uppercase;border-bottom:1px solid var(--border)">${h}</th>`).join('')}</tr></thead>
-      <tbody>${list.map(w=>`<tr>
-        <td style="padding:8px 12px;font-size:13px">${escapeHtml(w.name)}</td>
-        <td style="padding:8px 12px;font-size:13px;color:var(--muted)">${escapeHtml(w.email)}</td>
-        <td style="padding:8px 12px"><span style="font-size:11px;padding:2px 8px;border-radius:10px;font-weight:600;background:${w.status==='approved'?'rgba(76,175,125,.15)':w.status==='denied'?'rgba(224,85,85,.15)':'rgba(212,148,58,.15)'};color:${w.status==='approved'?'#4caf7d':w.status==='denied'?'#e05555':'#d4943a'}">${w.status}</span></td>
-        <td style="padding:8px 12px;font-size:12px;color:var(--dim)">${w.createdAt?.slice(0,10)||'—'}</td>
-        <td style="padding:8px 12px;white-space:nowrap">
-          ${w.status==='pending'?`<button class="btn btn-p" style="font-size:12px;padding:4px 10px;margin-right:6px" onclick="admApproveWaitlist('${w.id}',this)">Approve</button><button class="btn btn-danger" style="font-size:12px;padding:4px 10px;margin-right:6px" onclick="admDenyWaitlist('${w.id}')">Deny</button>`:''}
-          <button class="btn btn-danger" style="font-size:12px;padding:4px 8px;opacity:.5" onclick="admDeleteWaitlist('${w.id}')">✕</button>
-        </td>
-      </tr>`).join('')}</tbody>
-    </table></div>`;
-}
-
-async function admApproveWaitlist(id, btn) {
-  btn.disabled = true; btn.textContent = 'Provisioning...';
-  const token = localStorage.getItem('admin_token') || '';
-  try {
-    const res = await fetch(`/api/waitlist/${id}/approve?token=${token}`);
-    if (!res.ok) { alert('Provisioning failed:\n\n' + (await res.text()).replace(/<[^>]+>/g,'')); btn.disabled=false; btn.textContent='Approve'; return; }
-    admLoadWaitlist(); admLoadTenants();
-  } catch(e) { alert('Error: ' + e.message); btn.disabled=false; btn.textContent='Approve'; }
-}
-
-async function admDenyWaitlist(id) {
-  await fetch(`/admin/api/waitlist/${id}`, { method:'PATCH', headers:_adminH(), body:JSON.stringify({status:'denied'}) });
-  admLoadWaitlist();
-}
-
-async function admDeleteWaitlist(id) {
-  if (!confirm('Delete this waitlist request?')) return;
-  await fetch(`/admin/api/waitlist/${id}`, { method:'DELETE', headers:_adminH() });
-  admLoadWaitlist();
-}
-
-async function admLoadTenants() {
-  const res = await fetch('/admin/api/tenants', { headers: _adminH() });
-  const list = await res.json();
-  const el = document.getElementById('adm-tenants'); if (!el) return;
-  if (!list.length) { el.innerHTML = '<div style="color:var(--dim);font-size:13px">No tenants yet.</div>'; return; }
-  el.innerHTML = `<div style="background:var(--bg2);border:1px solid var(--border);border-radius:10px;overflow:hidden">
-    <table style="width:100%;border-collapse:collapse">
-      <thead><tr>${['Name','Email','URL','Status','Created',''].map(h=>`<th style="padding:8px 12px;text-align:left;font-size:11px;font-weight:600;color:var(--dim);letter-spacing:.06em;text-transform:uppercase;border-bottom:1px solid var(--border)">${h}</th>`).join('')}</tr></thead>
-      <tbody>${list.map(t=>`<tr>
-        <td style="padding:8px 12px;font-size:13px">${escapeHtml(t.name)}</td>
-        <td style="padding:8px 12px;font-size:13px;color:var(--muted)">${escapeHtml(t.email)}</td>
-        <td style="padding:8px 12px;font-size:13px">${t.serviceUrl?`<a href="${escapeHtml(t.serviceUrl)}" target="_blank" rel="noopener" style="color:var(--accent)">${escapeHtml(t.serviceUrl.replace('https://',''))}</a>`:'<span style="color:var(--dim)">pending</span>'}</td>
-        <td style="padding:8px 12px"><span style="font-size:11px;padding:2px 8px;border-radius:10px;font-weight:600;background:${t.status==='active'?'rgba(76,175,125,.15)':t.status==='suspended'?'rgba(224,85,85,.15)':'rgba(212,148,58,.15)'};color:${t.status==='active'?'#4caf7d':t.status==='suspended'?'#e05555':'#d4943a'}">${t.status}</span></td>
-        <td style="padding:8px 12px;font-size:12px;color:var(--dim)">${t.createdAt?.slice(0,10)||'—'}</td>
-        <td style="padding:8px 12px;white-space:nowrap">
-          ${t.status==='active'?`<button class="btn" style="font-size:12px;padding:4px 10px;margin-right:6px" onclick="admSetTenantStatus('${t.id}','suspended')">Suspend</button>`:''}
-          ${t.status==='suspended'?`<button class="btn btn-p" style="font-size:12px;padding:4px 10px;margin-right:6px" onclick="admSetTenantStatus('${t.id}','active')">Reactivate</button>`:''}
-          <button class="btn btn-danger" style="font-size:12px;padding:4px 8px;opacity:.5" onclick="admDeleteTenant('${t.id}')">✕</button>
-        </td>
-      </tr>`).join('')}</tbody>
-    </table></div>`;
-}
-
-async function admSetTenantStatus(id, status) {
-  await fetch(`/admin/api/tenants/${id}`, { method:'PATCH', headers:_adminH(), body:JSON.stringify({status}) });
-  admLoadTenants();
-}
-
-async function admDeleteTenant(id) {
-  if (!confirm('Delete this tenant record? This does not stop the Render service.')) return;
-  await fetch(`/admin/api/tenants/${id}`, { method:'DELETE', headers:_adminH() });
-  admLoadTenants();
-}
-
-async function admProvision() {
-  const name = document.getElementById('adm-p-name').value.trim();
-  const email = document.getElementById('adm-p-email').value.trim();
-  const svc = document.getElementById('adm-p-svc').value.trim();
-  const status = document.getElementById('adm-p-status');
-  if (!name || !email || !svc) { status.style.color='var(--red)'; status.textContent='All fields required'; return; }
-  status.style.color='var(--muted)'; status.textContent='Provisioning — this takes 30–60 seconds...';
-  const res = await fetch('/admin/api/provision', { method:'POST', headers:_adminH(), body:JSON.stringify({name,email,serviceName:svc}) });
-  const data = await res.json();
-  if (data.error) { status.style.color='var(--red)'; status.textContent=data.error; }
-  else {
-    status.style.color='#4caf7d';
-    status.textContent='Done! URL: ' + (data.url||'check Render dashboard') + ' — welcome email sent.';
-    admLoadTenants();
-    document.getElementById('adm-p-name').value='';
-    document.getElementById('adm-p-email').value='';
-    document.getElementById('adm-p-svc').value='dashboard-';
-  }
-}
-
-async function admLoadPending() {
-  const res = await fetch('/admin/api/pending-templates', { headers: _adminH() });
-  const list = await res.json();
-  const el = document.getElementById('adm-pending'); if (!el) return;
-  if (!list.length) { el.innerHTML = '<div style="color:var(--dim);font-size:13px">No pending submissions.</div>'; return; }
-  el.innerHTML = `<div style="background:var(--bg2);border:1px solid var(--border);border-radius:10px;overflow:hidden">
-    <table style="width:100%;border-collapse:collapse">
-      <thead><tr>${['Name','Description','Submitted','Status',''].map(h=>`<th style="padding:8px 12px;text-align:left;font-size:11px;font-weight:600;color:var(--dim);letter-spacing:.06em;text-transform:uppercase;border-bottom:1px solid var(--border)">${h}</th>`).join('')}</tr></thead>
-      <tbody>${list.map(t=>`<tr>
-        <td style="padding:8px 12px;font-size:13px">${escapeHtml(t.name)} <span style="font-size:11px;color:var(--dim)">${escapeHtml(t.icon)}</span></td>
-        <td style="padding:8px 12px;font-size:13px;color:var(--muted)">${escapeHtml(t.description||'—')}</td>
-        <td style="padding:8px 12px;font-size:12px;color:var(--dim)">${t.submitted_at?.slice(0,10)||'—'}</td>
-        <td style="padding:8px 12px"><span style="font-size:11px;padding:2px 8px;border-radius:10px;font-weight:600;background:${t.status==='approved'?'rgba(76,175,125,.15)':t.status==='denied'?'rgba(224,85,85,.15)':'rgba(212,148,58,.15)'};color:${t.status==='approved'?'#4caf7d':t.status==='denied'?'#e05555':'#d4943a'}">${t.status}</span></td>
-        <td style="padding:8px 12px;white-space:nowrap">
-          ${t.status==='pending'?`<button class="btn btn-p" style="font-size:12px;padding:4px 10px;margin-right:6px" onclick="admSetTemplateStatus('${t.id}','approved')">Approve</button><button class="btn btn-danger" style="font-size:12px;padding:4px 10px" onclick="admSetTemplateStatus('${t.id}','denied')">Deny</button>`:''}
-        </td>
-      </tr>`).join('')}</tbody>
-    </table></div>`;
-}
-
-async function admSetTemplateStatus(id, status) {
-  await fetch(`/admin/api/pending-templates/${id}`, { method:'PATCH', headers:_adminH(), body:JSON.stringify({status}) });
-  admLoadPending();
-}
-
-async function admLoadSchema() {
-  const res = await fetch('/admin/api/schema-changes', { headers: _adminH() });
-  const list = await res.json();
-  const el = document.getElementById('adm-schema'); if (!el) return;
-  if (!list.length) { el.innerHTML = '<div style="color:var(--dim);font-size:13px">No schema changes yet.</div>'; return; }
-  el.innerHTML = `<div style="background:var(--bg2);border:1px solid var(--border);border-radius:10px;overflow:hidden">
-    <table style="width:100%;border-collapse:collapse">
-      <thead><tr>${['Schema','Action','Fields','Date',''].map(h=>`<th style="padding:8px 12px;text-align:left;font-size:11px;font-weight:600;color:var(--dim);letter-spacing:.06em;text-transform:uppercase;border-bottom:1px solid var(--border)">${h}</th>`).join('')}</tr></thead>
-      <tbody>${list.map(c=>`<tr style="opacity:${c.reviewed?.5:1}">
-        <td style="padding:8px 12px;font-size:13px">${escapeHtml(c.schemaName)} <span style="font-size:11px;color:var(--dim)">(${escapeHtml(c.schemaId)})</span></td>
-        <td style="padding:8px 12px"><span style="font-size:11px;padding:2px 8px;border-radius:10px;font-weight:600;background:${c.action==='created'?'rgba(76,175,125,.15)':'rgba(212,148,58,.15)'};color:${c.action==='created'?'#4caf7d':'#d4943a'}">${c.action}</span></td>
-        <td style="padding:8px 12px;font-size:12px;color:var(--muted)">${JSON.parse(typeof c.fields==='string'?c.fields:'[]').map(f=>escapeHtml(f.label)).join(', ')||'—'}</td>
-        <td style="padding:8px 12px;font-size:12px;color:var(--dim)">${c.createdAt?.slice(0,10)||'—'}</td>
-        <td style="padding:8px 12px">${!c.reviewed?`<button class="btn" style="font-size:12px;padding:4px 10px" onclick="admMarkReviewed('${c.id}')">Mark reviewed</button>`:'<span style="color:#4caf7d;font-size:13px">✓</span>'}</td>
-      </tr>`).join('')}</tbody>
-    </table></div>`;
-}
-
-async function admMarkReviewed(id) {
-  await fetch(`/admin/api/schema-changes/${id}/reviewed`, { method:'PATCH', headers:_adminH() });
-  admLoadSchema();
 }
 
 // ── ACCOUNT SETTINGS ─────────────────────────────────────────────────────────
@@ -1773,18 +1542,7 @@ async function saveAccountSettings() {
 const assistant = {
   open: false,
   messages: [],       // { role, content } for API
-  onboardingStep: 'start',
 };
-
-function assistantInit(onboardingStep) {
-  assistant.onboardingStep = onboardingStep || 'complete';
-  renderAssistantBubble();
-  // New users get the guided tour instead of the chat-based onboarding
-  const prefs = currentUser.dashboardPrefs || {};
-  if (!prefs.tourDismissed && onboardingStep && onboardingStep !== 'complete') {
-    setTimeout(() => startTour(), 800);
-  }
-}
 
 function renderAssistantBubble() {
   // Use the static #sidebar-assistant-btn in index.html — update its label if there's context
@@ -1819,22 +1577,14 @@ function assistantOpen() {
   }
   panel.classList.add('open');
   document.getElementById('assistant-input')?.focus();
-  if (assistant.messages.length === 0 && assistant.onboardingStep !== 'complete') {
-    assistantStartOnboarding();
-  }
 }
 
 function assistantClose() {
   assistant.open = false;
   document.getElementById('assistant-panel')?.classList.remove('open');
-  // If user manually closes during onboarding, mark it complete so it doesn't re-open on refresh
-  if (assistant.onboardingStep && assistant.onboardingStep !== 'complete') {
-    assistant.onboardingStep = 'complete';
-    api('PATCH', '/api/me', { onboardingStep: 'complete' }).catch(() => {});
-  }
 }
 
-// ── TIPS ─────────────────────────────────────────────────────────────────────
+// ── ASSISTANT CHAT ─────────────────────────────────────────────────────────────────────
 
 function assistantAppendMessage(role, text) {
   const msgs = document.getElementById('assistant-messages');
@@ -1872,17 +1622,6 @@ async function assistantSend() {
   assistantAppendMessage('user', text);
   assistant.messages.push({ role: 'user', content: text });
 
-  // Onboarding shortcut: detect "yes/sure/yeah" to template offer
-  if (assistant.onboardingStep === 'awaiting-template-offer') {
-    const yesWords = ['yes','sure','yeah','ok','okay','show','browse','templates','yep','yup'];
-    if (yesWords.some(w => text.toLowerCase().includes(w))) {
-      assistant.onboardingStep = 'awaiting-area';
-      await api('PATCH', '/api/me', { onboardingStep: 'awaiting-area' });
-      openTemplateBrowser();
-      return;
-    }
-  }
-
   assistantSetTyping(true);
   try {
     const res = await api('POST', '/api/assistant', { messages: assistant.messages.slice(-12) });
@@ -1891,188 +1630,6 @@ async function assistantSend() {
   } catch {
     assistantSetTyping(false);
     assistantAppendMessage('assistant', 'Something went wrong. Try again.');
-  }
-}
-
-async function assistantStartOnboarding() {
-  await new Promise(r => setTimeout(r, 400));
-  assistantSetTyping(true);
-  await new Promise(r => setTimeout(r, 800));
-  assistantSetTyping(false);
-  assistantAppendMessage('assistant', `Hey ${currentUser.name}! Welcome to your dashboard. I'll help you get set up — it only takes a minute.`);
-  await new Promise(r => setTimeout(r, 600));
-  assistantSetTyping(true);
-  await new Promise(r => setTimeout(r, 1000));
-  assistantSetTyping(false);
-  assistantAppendMessage('assistant', `First, let's add a life area. Click "+ Add area" in the sidebar, or I can show you some templates to pick from. Want to browse templates?`);
-  assistant.onboardingStep = 'awaiting-template-offer';
-  await api('PATCH', '/api/me', { onboardingStep: 'awaiting-template-offer' });
-}
-
-function assistantNotify(event, data) {
-  // Tour takes over onboarding — route events to tour, skip chat onboarding
-  if (tour.active) { tourNotify(event, data); return; }
-  if (assistant.onboardingStep === 'complete') return;
-  if (event === 'area-created' && assistant.onboardingStep.startsWith('awaiting-template') || assistant.onboardingStep === 'awaiting-area') {
-    assistant.onboardingStep = 'awaiting-record';
-    api('PATCH', '/api/me', { onboardingStep: 'awaiting-record' });
-    if (!assistant.open) assistantOpen();
-    setTimeout(async () => {
-      assistantSetTyping(true);
-      await new Promise(r => setTimeout(r, 900));
-      assistantSetTyping(false);
-      assistantAppendMessage('assistant', `Nice — ${data?.title || 'your area'} is in the sidebar. Now create your first record inside it. Click the area, then hit "+ New record".`);
-    }, 300);
-  } else if (event === 'record-created' && assistant.onboardingStep === 'awaiting-record') {
-    assistant.onboardingStep = 'awaiting-dashboard';
-    api('PATCH', '/api/me', { onboardingStep: 'awaiting-dashboard' });
-    setTimeout(async () => {
-      assistantSetTyping(true);
-      await new Promise(r => setTimeout(r, 900));
-      assistantSetTyping(false);
-      assistantAppendMessage('assistant', `That's it — that's how the whole app works. Now click Dashboard in the top left to see everything at a glance.`);
-    }, 300);
-  } else if (event === 'navigate-dashboard' && assistant.onboardingStep === 'awaiting-dashboard') {
-    assistant.onboardingStep = 'complete';
-    api('PATCH', '/api/me', { onboardingStep: 'complete' });
-    setTimeout(async () => {
-      assistantSetTyping(true);
-      await new Promise(r => setTimeout(r, 1000));
-      assistantSetTyping(false);
-      assistantAppendMessage('assistant', `There it is — your home base. A few things worth knowing: use your browser's back and forward buttons to navigate, Ctrl+Z restores anything you delete within 24 hours, and I'll be down here if you need anything.`);
-      await new Promise(r => setTimeout(r, 2000));
-      assistantClose();
-    }, 500);
-  }
-}
-
-// Template browser
-async function renderTemplatesView() {
-  const templates = await api('GET', '/api/templates');
-  const isJobTpl = t => /job/i.test(t.name + (t.id || ''));
-  const system = templates.filter(t => t.source === 'system' && !isJobTpl(t));
-  const personal = templates.filter(t => t.source === 'personal');
-
-  const installedTemplates = currentUser.dashboardPrefs?.installedTemplates || {};
-
-  function tileHTML(t) {
-    const installedVersion = installedTemplates[t.id];
-    const hasUpdate = installedVersion !== undefined && t.version !== undefined && t.version > installedVersion;
-    const updateBadge = hasUpdate
-      ? `<span style="position:absolute;top:8px;right:8px;background:var(--amber);color:#fff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:10px;letter-spacing:.03em">Updated</span>`
-      : '';
-    const actions = t.source === 'personal' ? `
-      <div style="display:flex;gap:8px;margin-top:8px">
-        <button class="btn btn-sm" style="font-size:11px;color:var(--red)" onclick="event.stopPropagation();deleteUserTemplate('${t.id}')">Delete</button>
-        <button class="btn btn-sm" style="font-size:11px" onclick="event.stopPropagation();submitUserTemplate('${t.id}')">Submit to library</button>
-      </div>` : '';
-    return `<div class="template-tile" style="position:relative" onclick="installTemplate('${t.id}',this)">
-      ${updateBadge}
-      <div style="font-size:28px;margin-bottom:8px">${escapeHtml(t.icon) || '📁'}</div>
-      <div style="font-weight:600;font-size:14px;margin-bottom:4px">${escapeHtml(t.name)}</div>
-      <div style="font-size:12px;color:var(--muted);flex:1">${escapeHtml(t.description)}</div>
-      ${actions}
-    </div>`;
-  }
-
-  const sysGrid = document.getElementById('templates-system-grid');
-  const persGrid = document.getElementById('templates-personal-grid');
-  const persSec = document.getElementById('templates-personal-section');
-  if (sysGrid) sysGrid.innerHTML = system.length ? system.map(tileHTML).join('') : '<div class="empty">No system templates yet.</div>';
-  if (persGrid) persGrid.innerHTML = personal.length ? personal.map(tileHTML).join('') : '<div class="empty" style="font-size:12px;color:var(--muted)">No personal templates saved yet.</div>';
-  if (persSec) persSec.style.display = personal.length ? '' : 'none';
-}
-
-async function openTemplateBrowser(targetCb) {
-  if (!targetCb && !tour?.active) { navigate('templates'); return; }
-  window._templateInstallCb = targetCb || null;
-  const templates = await api('GET', '/api/templates');
-  const isJobTpl = t => /job/i.test(t.name + (t.id || ''));
-  const system = templates.filter(t => t.source === 'system' && !isJobTpl(t));
-  const personal = templates.filter(t => t.source === 'personal');
-
-  function tplCard(t) {
-    const byline = t.source === 'system'
-      ? `<div style="font-size:10px;color:var(--dim);margin-top:2px">System template</div>`
-      : `<div style="font-size:10px;color:var(--dim);margin-top:2px;display:flex;gap:6px">
-           <span style="cursor:pointer;color:var(--red)" onclick="deleteUserTemplate('${t.id}')">Delete</span>
-           <span style="cursor:pointer;color:var(--accent)" onclick="submitUserTemplate('${t.id}')">Submit to library</span>
-         </div>`;
-    return `<div class="record-card" style="cursor:pointer;flex-direction:column;align-items:flex-start;gap:2px" onclick="installTemplate('${t.id}',this)">
-      <div style="display:flex;align-items:center;gap:8px">
-        <span style="font-size:18px">${t.icon || '📁'}</span>
-        <span style="font-weight:600;font-size:13px">${escapeHtml(t.name)}</span>
-      </div>
-      <div style="font-size:11px;color:var(--muted)">${escapeHtml(t.description)}</div>
-      ${byline}
-    </div>`;
-  }
-
-  const systemSection = system.length ? `
-    <div style="font-size:10px;font-weight:600;color:var(--dim);letter-spacing:.06em;text-transform:uppercase;margin-bottom:8px">System templates</div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px">${system.map(tplCard).join('')}</div>` : '';
-
-  const personalSection = personal.length ? `
-    <div style="font-size:10px;font-weight:600;color:var(--dim);letter-spacing:.06em;text-transform:uppercase;margin-bottom:8px">My templates</div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${personal.map(tplCard).join('')}</div>` : '';
-
-  openModal('Choose a template', `
-    <div style="max-height:420px;overflow-y:auto;padding:2px;outline:none">
-      ${systemSection}${personalSection}
-      ${!system.length && !personal.length ? '<div class="empty">No templates yet.</div>' : ''}
-    </div>`,
-    [{ label: 'Cancel', onclick: closeModal }]);
-}
-
-async function installTemplate(templateId, triggerEl) {
-  // Prevent double-click and show immediate feedback
-  const tile = triggerEl?.closest?.('.template-tile') || document.querySelector(`.template-tile[onclick*="${templateId}"]`);
-  if (tile) {
-    if (tile.dataset.installing) return;
-    tile.dataset.installing = '1';
-  }
-  const modalBody = document.querySelector('.modal-body');
-  if (modalBody) {
-    const overlay = document.createElement('div');
-    overlay.id = 'tpl-loading-overlay';
-    overlay.style.cssText = 'position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--bg2);border-radius:inherit;z-index:10;gap:12px';
-    overlay.innerHTML = `<div style="font-size:28px">⏳</div><div style="font-size:14px;color:var(--muted)">Setting up your area…</div>`;
-    modalBody.style.position = 'relative';
-    modalBody.appendChild(overlay);
-  }
-  try {
-    const templates = await api('GET', '/api/templates');
-    const tpl = templates.find(t => t.id === templateId);
-    if (!tpl) return;
-    const area = await api('POST', '/api/areas', {
-      title: tpl.name, color: tpl.color, icon: tpl.icon,
-      order: DB.areas.length, parentId: null, template: tpl.source === 'system' ? tpl.id : undefined,
-    });
-    DB.areas.push(area);
-    rebuildLookupCaches();
-    renderSidebar();
-    assistantNotify('area-created', area);
-    setTimeout(() => showTourTip('area-rename', `[data-area="${area.id}"]`, 'Rename or recolor anytime', 'Right-click your area in the sidebar to rename it, change its color, add sub-areas, or delete it.', 'right'), 1200);
-    if (window._templateInstallCb) { window._templateInstallCb(area); window._templateInstallCb = null; }
-    // Record installed version in prefs so we can show update badges later
-    if (tpl.source === 'system' && tpl.version !== undefined) {
-      const prefs = currentUser.dashboardPrefs || {};
-      prefs.installedTemplates = { ...(prefs.installedTemplates || {}), [tpl.id]: tpl.version };
-      currentUser.dashboardPrefs = prefs;
-      api('PATCH', '/api/me', { dashboardPrefs: prefs }).catch(() => {});
-    }
-    closeModal();
-    navigate('area', area.id);
-    const t = document.createElement('div');
-    t.style.cssText = 'position:fixed;bottom:24px;right:24px;background:var(--bg2);border:1px solid var(--border2);border-radius:8px;padding:12px 18px;font-size:13px;color:var(--text);z-index:9999;display:flex;align-items:center;gap:10px;box-shadow:0 4px 16px rgba(0,0,0,.3)';
-    t.innerHTML = `<span style="color:var(--green)">✓</span><span><b>${escapeHtml(tpl.name)}</b> added to your areas</span>`;
-    document.body.appendChild(t); setTimeout(() => t.remove(), 4000);
-  } catch (err) {
-    if (tile) { tile.style.opacity = ''; tile.style.pointerEvents = ''; delete tile.dataset.installing; tile.querySelector('[style*="inset"]')?.remove(); }
-    const t = document.createElement('div');
-    t.style.cssText = 'position:fixed;bottom:24px;right:24px;background:var(--bg2);border:1px solid var(--border2);border-radius:8px;padding:12px 18px;font-size:13px;color:var(--text);z-index:9999;box-shadow:0 4px 16px rgba(0,0,0,.3)';
-    t.innerHTML = `<span style="color:var(--red)">✗</span> Failed to install template`;
-    document.body.appendChild(t); setTimeout(() => t.remove(), 4000);
   }
 }
 
@@ -2135,39 +1692,6 @@ function toggleAreaWidget(areaId, widgetId, el) {
   }
   el.classList.toggle('active');
   api('PUT', `/api/areas/${areaId}`, { widgets: area.widgets });
-}
-
-function promptSaveAsTemplate(area) {
-  openModal('Save as template', `
-    <div class="modal-field"><div class="modal-label">Template name</div>
-      <input class="modal-input" id="save-tpl-name" value="${escapeHtml(area?.title || '')}" autofocus>
-    </div>
-    <div class="modal-field"><div class="modal-label">Description</div>
-      <input class="modal-input" id="save-tpl-desc" placeholder="What is this area for?">
-    </div>`,
-    [{ label: 'Save template', primary: true, onclick: async () => {
-      const name = document.getElementById('save-tpl-name').value.trim();
-      const description = document.getElementById('save-tpl-desc').value.trim();
-      if (!name) return;
-      const recordTypes = [...new Set(DB.records.filter(r => r.areaId === area?.id && !r.deletedAt).map(r => r.type))];
-      await api('POST', '/api/user-templates', { name, description, color: area?.color, icon: area?.icon, recordTypes });
-      closeModal();
-    }},
-    { label: 'Cancel', onclick: closeModal }]);
-  setTimeout(() => document.getElementById('save-tpl-name')?.focus(), 50);
-}
-
-async function deleteUserTemplate(id) {
-  if (!confirm('Delete this template?')) return;
-  await api('DELETE', `/api/user-templates/${id}`);
-  openTemplateBrowser();
-}
-
-async function submitUserTemplate(id) {
-  await api('POST', `/api/user-templates/${id}/submit`);
-  closeModal();
-  openModal('Submitted', '<p style="color:var(--muted);font-size:13px">Your template has been submitted for review.</p>',
-    [{ label: 'OK', onclick: closeModal }]);
 }
 
 boot();

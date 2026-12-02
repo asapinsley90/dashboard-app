@@ -221,7 +221,6 @@ function widgetCard(id, html, r) {
 function openWidgetsModal(recordId) {
   const r = getRecord(recordId);
   if (!r) return;
-  tourNotify('widget-opened');
   const active = getActiveWidgets(r);
 
   // Job type uses its own defs (excluded from library)
@@ -295,7 +294,6 @@ function toggleWidgetActive(recordId, widgetId, el) {
   r.fields._widgets = [...active];
   el.classList.toggle('active');
   api('PUT', `/api/records/${recordId}`, { fields: r.fields });
-  tourNotify('widget-toggled');
   renderRecordView(r.id);
 }
 
@@ -326,7 +324,6 @@ function openWidgetTitleMenu(e, recordId, widgetId, defaultLabel) {
     if (!r.fields._widgetLabels) r.fields._widgetLabels = {};
     r.fields._widgetLabels[widgetId] = val.trim();
     api('PUT', `/api/records/${recordId}`, { fields: r.fields });
-    tourNotify('widget-hidden');
     renderRecordView(recordId);
   };
 
@@ -337,7 +334,6 @@ function openWidgetTitleMenu(e, recordId, widgetId, defaultLabel) {
     active.delete(widgetId);
     r.fields._widgets = [...active];
     api('PUT', `/api/records/${recordId}`, { fields: r.fields });
-    tourNotify('widget-hidden');
     menu.remove();
     renderRecordView(recordId);
   };
@@ -1702,24 +1698,9 @@ function openEditTypeSchema(typeId) {
       await api('PUT', `/api/type-schemas/${typeId}`, { name: schema.name, icon: schema.icon, fields: allFields });
       TYPE_SCHEMAS = await api('GET', '/api/type-schemas');
       closeModal();
-      tourNotify('schema-saved');
       renderRecordView(currentRecordId);
     }},
     { label: 'Cancel', onclick: closeModal }]);
-}
-
-function highlightDetailsSection(typeId) {
-  const card = document.querySelector('.record-main .section-card');
-  if (!card) return;
-  card.style.transition = 'box-shadow .3s';
-  card.style.boxShadow = '0 0 0 3px var(--accent)';
-  const tip = document.createElement('div');
-  tip.style.cssText = 'position:absolute;z-index:9000;background:var(--bg2);border:1px solid var(--accent);border-radius:10px;padding:12px 16px;font-size:13px;color:var(--text);box-shadow:0 4px 16px rgba(0,0,0,.3);max-width:240px';
-  tip.innerHTML = `<div style="font-weight:600;margin-bottom:6px">Details updated</div><div style="color:var(--muted);font-size:12px;margin-bottom:10px">These fields apply to every ${typeId} record.</div><button class="tour-cta" style="font-size:12px" onclick="this.closest('[style*=z-index]').remove();document.querySelector('.section-card[style*=box-shadow]')&&(document.querySelector('.section-card[style*=box-shadow]').style.boxShadow='')">Got it</button>`;
-  const rect = card.getBoundingClientRect();
-  tip.style.left = (rect.left + window.scrollX + 16) + 'px';
-  tip.style.top = (rect.top + window.scrollY - 10) + 'px';
-  document.body.appendChild(tip);
 }
 
 // Create custom record type
@@ -2361,7 +2342,7 @@ function promptAddRecord(forceType, targetAreaId = null) {
   const type = forceType || (isJobsArea(areaId) ? 'job' : null);
   if (type === 'job' || (!forceType && isJobsArea(areaId))) { openJobModal(areaId); return; }
   if (type === 'company') { openAddCompanyModal(areaId); return; }
-  const builtinTypes = (tour?.active ? ['contact','event','goal','task','project','note','account'] : ['job','contact','event','goal','task','project','note','company','account']);
+  const builtinTypes = ['job','contact','event','goal','task','project','note','company','account'];
   const customTypes = TYPE_SCHEMAS.filter(s => s.is_custom).map(s => s.id);
   const allTypes = [...builtinTypes, ...customTypes];
   // If area has sub-areas, show only sub-areas in picker; otherwise show all
@@ -2397,10 +2378,6 @@ function promptAddRecord(forceType, targetAreaId = null) {
       const legacyDefaults = { contact:{role:'',company:'',email:'',phone:'',linkedin:'',notes:''}, event:{date:'',time:'',endTime:'',location:'',link:'',category:'',notes:''}, goal:{targetDate:'',progress:'',notes:''}, task:{frequency:'',lastDone:'',nextDue:'',notes:''}, project:{description:'',nextAction:'',notes:''}, note:{body:'',notes:''}, account:{institution:'',accountType:'',owner:'',last4:'',balance:'',balanceDate:'',notes:''} };
       const rec = await api('POST', '/api/records', { type:t, areaId:aid, title, urgency:'new', fields: schemaDefaults || legacyDefaults[t] || {}, contacts:t==='job'?[]:undefined, interviews:t==='job'?[]:undefined, documents:t==='job'?[]:undefined });
       DB.records.push(rec);
-      if (tour.active) { tourCreated.recordIds.push(rec.id); _saveTourCreated(); }
-      assistantNotify('record-created', rec);
-      tourNotify('record-created');
-      if (!tour.active) showTourTip('urgency-flag', '.urgency-widget', 'Flag what needs attention', 'Use the <b>Flag</b> widget to mark urgent items — they surface on your dashboard automatically.', 'bottom');
       pushUndo(`Create ${title}`, async () => {
         rec.deletedAt = new Date().toISOString();
         await api('DELETE', `/api/records/${rec.id}`);
@@ -2435,7 +2412,6 @@ async function promptAddArea(parentId = null) {
   const parentArea = parentId ? DB.areas.find(a => a.id === parentId) : null;
 
   openModal(parentArea ? `New sub-area in ${parentArea.title}` : 'New area', `
-    ${!parentArea ? `<div style="margin-bottom:14px"><button class="btn btn-sm" style="width:100%;justify-content:center" onclick="openTemplateBrowser()">✦ Browse templates</button></div>` : ''}
     <div class="modal-field"><div class="modal-label">Name</div><input class="modal-input" id="na-title" placeholder="${parentArea ? 'Sub-area name' : 'Area name'}" autofocus></div>
     <div class="modal-field"><div class="modal-label">Color</div><div class="color-swatch-grid" id="na-swatch-grid">${swatches}</div><input type="hidden" id="na-color" value="${defaultColor}"></div>`,
     [{ label: 'Create', primary: true, onclick: async () => {
@@ -2446,9 +2422,6 @@ async function promptAddArea(parentId = null) {
       DB.areas.push(area);
       closeModal();
       renderSidebar();
-      assistantNotify('area-created', area);
-      const isFirst = DB.areas.filter(a => a.id !== area.id).length === 0;
-      if (isFirst && !tour.active) showTourTip('first-area', '#sidebar-areas', 'Organize your areas', 'Drag areas in the sidebar to reorder them. Click an area name to expand or collapse it.', 'right');
       pushUndo(`Create area "${title}"`, async () => {
         area.deletedAt = new Date().toISOString();
         await api('DELETE', `/api/areas/${area.id}`);
@@ -2551,8 +2524,6 @@ async function deleteRecord(recordId) {
     api('DELETE', `/api/records/${recordId}`);
   });
 
-  tourNotify('record-deleted', { recordId, areaId });
-  if (!tour.active) showTourTip('delete-undo', '#delete-toast', 'Deleted', 'Press <b>Ctrl+Z</b> to restore within 24 hours, or find it in <b>History → Recently Deleted</b>.', 'top');
 
   // Fire API in background
   api('DELETE', `/api/records/${recordId}`).catch(() => {
@@ -2568,10 +2539,8 @@ function promptAddEvent(targetAreaId = null) {
   const children = defaultArea ? DB.areas.filter(a => a.parentId === defaultArea) : [];
   const areaOptions = children.length > 0 ? children : DB.areas.filter(a => !DB.areas.some(p => p.parentId === a.id));
   const defaultAreaId = children.length > 0 ? children[0].id : defaultArea;
-  const isTourCal = window.tour?.active && TOUR_STEPS[window.tour?.step]?.id === 'dash-cal';
-  const tourTitle = isTourCal ? 'Dashboard tutorial' : '';
   openModal('New event', `
-    <div class="modal-field"><div class="modal-label">Title</div><input class="modal-input" id="ev-title" autofocus value="${tourTitle}" ${isTourCal ? 'readonly style="opacity:0.7"' : ''}></div>
+    <div class="modal-field"><div class="modal-label">Title</div><input class="modal-input" id="ev-title" autofocus></div>
     <div class="modal-field"><div class="modal-label">Date</div><input class="modal-input" id="ev-date" type="date" value="${today}" style="font-size:14px"></div>
     <div class="modal-field"><div class="modal-label">Time</div>${timePickerHTML('ev-time')}</div>
     <div class="modal-field"><div class="modal-label">End time</div>${timePickerHTML('ev-endtime')}</div>
@@ -2600,9 +2569,7 @@ function promptAddEvent(targetAreaId = null) {
         links: []
       });
       DB.records.push(ev);
-      tourCreated.recordIds.push(ev.id); _saveTourCreated();
       closeModal();
-      tourNotify('event-created');
       renderSidebar();
       if (currentView === 'dashboard') renderDashboard();
       else if (currentView === 'calendar') renderCalFull();
@@ -2629,13 +2596,6 @@ function promptAddEvent(targetAreaId = null) {
     document.getElementById('ev-time-m')?.addEventListener('change', syncEnd);
     document.getElementById('ev-time-ap')?.addEventListener('change', syncEnd);
     syncEnd();
-    if (isTourCal) {
-      const h = document.getElementById('ev-time-h');
-      const ap = document.getElementById('ev-time-ap');
-      if (h) h.value = '12';
-      if (ap) ap.value = 'PM';
-      syncEnd();
-    }
     document.getElementById('ev-title')?.focus();
   }, 50);
 }

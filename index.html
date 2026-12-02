@@ -36,10 +36,6 @@
         <span class="sidebar-sec-chevron" id="chevron-library">▾</span>
       </div>
       <div class="sidebar-sec-body" id="sidebar-sec-body-library">
-      <div class="sidebar-item" data-view="templates" data-nav="templates">
-        <div class="sidebar-dot" style="background:var(--amber)"></div>
-        <span class="sidebar-item-title">Templates</span>
-      </div>
       <div class="sidebar-item" data-view="contacts" data-nav="contacts">
         <div class="sidebar-dot" style="background:var(--pink)"></div>
         <span class="sidebar-item-title">Contacts</span>
@@ -54,10 +50,6 @@
       <div class="sidebar-item" data-view="history" data-nav="history">
         <div class="sidebar-dot" style="background:var(--dim)"></div>
         <span class="sidebar-item-title">History</span>
-      </div>
-      <div class="sidebar-item" id="sidebar-admin-link" data-view="admin" style="display:none;cursor:pointer" onclick="navigateAdmin()">
-        <div class="sidebar-dot" style="background:var(--red)"></div>
-        <span class="sidebar-item-title">Admin</span>
       </div>
       </div>
     </div>
@@ -285,24 +277,6 @@
       </div>
     </div>
 
-    <!-- TEMPLATES -->
-    <div class="view" id="view-templates">
-      <div style="max-width:900px">
-        <div style="display:flex;align-items:center;gap:12px;margin-bottom:24px">
-          <div style="font-size:20px;font-weight:600">Templates</div>
-          <button class="btn btn-p btn-sm" onclick="promptSaveAsTemplate(null)">+ Save current area</button>
-        </div>
-        <div id="templates-system-section">
-          <div class="dash-section-label" style="margin-bottom:10px">System templates</div>
-          <div class="templates-grid" id="templates-system-grid"></div>
-        </div>
-        <div id="templates-personal-section" style="margin-top:24px">
-          <div class="dash-section-label" style="margin-bottom:10px">My templates</div>
-          <div class="templates-grid" id="templates-personal-grid"></div>
-        </div>
-      </div>
-    </div>
-
     <!-- WEEKLY REVIEW -->
     <div class="view" id="view-weekly">
       <div class="weekly-layout">
@@ -336,10 +310,6 @@
       </div>
     </div>
 
-    <div class="view" id="view-admin">
-      <div id="admin-view-content" style="padding:32px;max-width:900px"></div>
-    </div>
-
   </div>
 </div>
 
@@ -357,7 +327,6 @@
 <script src="static/dashboard.js"></script>
 <script src="static/records.js"></script>
 <script src="static/calendar.js"></script>
-<script src="static/tour.js"></script>
 <script src="static/views.js"></script>
 </body>
 </html>

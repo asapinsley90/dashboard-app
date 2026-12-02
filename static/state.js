@@ -4,12 +4,10 @@ let DB = { areas: [], records: [], reviews: [] };
 function liveRecords() { return DB.records.filter(r => !r.deletedAt); }
 function liveAreas()   { return DB.areas.filter(a => !a.deletedAt); }
 // What kind of area this is ('jobs', 'health', 'home', 'finances', 'projects', ...), or null.
-// Areas installed from a system template carry `template: 'tpl-<kind>'`; the original seeded
-// areas use ids like 'area-<kind>'. Older template-installed job areas are detected by their records.
+// The original areas use ids like 'area-<kind>'; any other area holding job records counts as a jobs area.
 function areaKind(areaOrId) {
   const area = typeof areaOrId === 'string' ? DB.areas.find(a => a.id === areaOrId) : areaOrId;
   const id = area?.id || (typeof areaOrId === 'string' ? areaOrId : '');
-  if (area?.template?.startsWith('tpl-')) return area.template.slice(4);
   if (id.startsWith('area-')) return id.slice(5);
   if (id && DB.records.some(r => r.areaId === id && r.type === 'job' && !r.deletedAt)) return 'jobs';
   return null;
@@ -33,17 +31,13 @@ const documentsViewState = { sort: 'alpha', linkFilter: 'all' };
 let currentUser = { name: '' };
 
 async function boot() {
-  const [data, me, schemas, adminCheck] = await Promise.all([api('GET', '/api/db'), api('GET', '/api/me'), api('GET', '/api/type-schemas'), api('GET', '/api/admin-enabled')]);
+  const [data, me, schemas] = await Promise.all([api('GET', '/api/db'), api('GET', '/api/me'), api('GET', '/api/type-schemas')]);
   DB.areas = data.areas || [];
   DB.records = data.records || [];
   DB.reviews = data.reviews || [];
   currentUser = me;
   TYPE_SCHEMAS = schemas || [];
   rebuildLookupCaches();
-  if (adminCheck?.enabled) {
-    const adminLink = document.getElementById('sidebar-admin-link');
-    if (adminLink) adminLink.style.display = '';
-  }
   const nameEl = document.getElementById('sidebar-name');
   if (nameEl) nameEl.textContent = me.name;
   document.getElementById('sidebar-date').textContent =
@@ -56,7 +50,7 @@ async function boot() {
   const [initView, initArea, initRecord] = hash.split('/');
   history.replaceState({ view: initView || 'dashboard', areaId: initArea || null, recordId: initRecord || null }, '', '#' + hash);
   navigateFromHash(hash);
-  assistantInit(me.onboardingStep);
+  renderAssistantBubble();
 }
 
 function bindGlobalDelegation() {
@@ -186,7 +180,6 @@ document.addEventListener('keydown', async e => {
     if (!action) return;
     showUndoModal(action.label, async () => {
       await action.restore();
-      tourNotify('record-restored');
       renderSidebar();
       if (currentView === 'record' && currentRecordId) renderRecordView(currentRecordId);
       else if (currentView === 'area') renderAreaView(currentAreaId);

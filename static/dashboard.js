@@ -40,7 +40,6 @@ async function hideDashWidget(id) {
   if (!p.hidden.includes(id)) p.hidden.push(id);
   await saveDashPrefs(p);
   renderDashboard();
-  showTourTip('widget-hide', '.dash-hidden-bar', 'Section hidden', 'Use the restore bar at the bottom of your dashboard to bring it back anytime.', 'top');
 }
 
 async function showDashWidget(id) {
@@ -442,11 +441,6 @@ function renderAreaView(areaId) {
         bSub.onclick = () => promptAddArea(areaId);
         btnEl.appendChild(bSub);
       }
-      const b3 = document.createElement('button');
-      b3.className = 'btn btn-sm'; b3.style.marginLeft = '6px';
-      b3.textContent = 'Save as template';
-      b3.onclick = () => promptSaveAsTemplate(area);
-      btnEl.appendChild(b3);
     }
     const el = document.getElementById('area-view-records');
     el.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-top:4px">${
@@ -508,11 +502,6 @@ function renderAreaView(areaId) {
         bSub.onclick = () => promptAddArea(areaId);
         btnEl.appendChild(bSub);
       }
-      const b3 = document.createElement('button');
-      b3.className = 'btn btn-sm'; b3.style.marginLeft='6px';
-      b3.textContent = 'Save as template';
-      b3.onclick = () => promptSaveAsTemplate(area);
-      btnEl.appendChild(b3);
     }
   }
   const records = DB.records.filter(r => r.areaId === areaId && !r.deletedAt);
@@ -1145,12 +1134,12 @@ function renderAreaHistoryWidget(calPanel, accounts, areaId) {
   div.className = 'dash-widget';
   const rows = accounts.map(r => {
     const hist = (r.fields.history||[]).slice().sort((a,b)=>b.month.localeCompare(a.month)).slice(0,3);
-    if (!hist.length) return `<div style="padding:4px 0;font-size:12px;color:var(--text-muted)">${escapeHtml(r.name)}: no history</div>`;
+    if (!hist.length) return `<div style="padding:4px 0;font-size:12px;color:var(--text-muted)">${escapeHtml(r.title || r.name)}: no history</div>`;
     const latest = hist[0];
     const bal = Number(latest.endBalance)||0;
-    return `<div style="padding:6px 0;border-bottom:1px solid var(--border);cursor:pointer" onclick="openRecord('${r.id}')">
+    return `<div style="padding:6px 0;border-bottom:1px solid var(--border);cursor:pointer" onclick="navigate('record','${r.areaId}','${r.id}')">
       <div style="display:flex;justify-content:space-between">
-        <span style="font-weight:500;font-size:13px">${escapeHtml(r.name)}</span>
+        <span style="font-weight:500;font-size:13px">${escapeHtml(r.title || r.name)}</span>
         <span style="font-weight:600">${fmt(bal)}</span>
       </div>
       <div style="font-size:11px;color:var(--text-muted)">${latest.month} · ${hist.length} months tracked</div>
@@ -1178,8 +1167,8 @@ function renderAreaBalanceChartWidget(calPanel, accounts, areaId) {
         <div style="font-size:9px;color:var(--text-muted);transform:rotate(-45deg);white-space:nowrap">${h.month.slice(5)}</div>
       </div>`;
     }).join('');
-    return `<div style="padding:6px 0;border-bottom:1px solid var(--border);cursor:pointer" onclick="openRecord('${r.id}')">
-      <div style="font-weight:500;font-size:12px;margin-bottom:6px">${escapeHtml(r.name)}</div>
+    return `<div style="padding:6px 0;border-bottom:1px solid var(--border);cursor:pointer" onclick="navigate('record','${r.areaId}','${r.id}')">
+      <div style="font-weight:500;font-size:12px;margin-bottom:6px">${escapeHtml(r.title || r.name)}</div>
       <div style="display:flex;gap:2px;align-items:flex-end;height:60px">${bars}</div>
     </div>`;
   }).filter(Boolean).join('');
