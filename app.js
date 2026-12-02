@@ -12,6 +12,7 @@ const Anthropic = require('@anthropic-ai/sdk');
 const registerScrapeRoutes = require('./scrape_routes');
 
 const app = express();
+app.set('trust proxy', 1); // behind Render's proxy: real client IP for rate limits, https detection for Secure cookies
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
 const BACKUP_TOKEN = process.env.BACKUP_TOKEN || '';
@@ -27,6 +28,9 @@ const RESEND_API_KEY = process.env.RESEND_API_KEY || '';
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL || '';
 const BCRYPT_ROUNDS = 12;
 const APP_URL = process.env.APP_URL || 'https://dashboard-app-jxlb.onrender.com';
+
+// Escape text before putting it in server-rendered HTML or email bodies
+const escHtml = v => (v == null ? '' : String(v)).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
 async function sendEmail(to, subject, html) {
   const apiKey = RESEND_API_KEY || SENDGRID_API_KEY;
@@ -66,13 +70,35 @@ function signToken(val) {
   return crypto.createHmac('sha256', SESSION_SECRET).update(val).digest('hex');
 }
 
+// Constant-time string comparison for secrets (tokens, signatures)
+function safeEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
+  const ba = Buffer.from(a), bb = Buffer.from(b);
+  return ba.length === bb.length && crypto.timingSafeEqual(ba, bb);
+}
+const isAdminToken = t => !!ADMIN_TOKEN && safeEqual(t, ADMIN_TOKEN);
+
+// Simple in-memory rate limit for the public auth/signup forms
+const rateBuckets = new Map();
+function rateLimit(max, windowMs) {
+  return (req, res, next) => {
+    const key = req.path + '|' + req.ip;
+    const now = Date.now();
+    const b = rateBuckets.get(key);
+    if (!b || now > b.reset) { rateBuckets.set(key, { n: 1, reset: now + windowMs }); return next(); }
+    if (++b.n > max) return res.status(429).send('Too many attempts. Please wait a few minutes and try again.');
+    next();
+  };
+}
+setInterval(() => { const now = Date.now(); for (const [k, b] of rateBuckets) if (now > b.reset) rateBuckets.delete(k); }, 10 * 60 * 1000).unref();
+
 function parseCookies(req) {
   const list = {};
   const header = req.headers.cookie;
   if (!header) return list;
   header.split(';').forEach(c => {
     const [k, ...v] = c.split('=');
-    list[k.trim()] = decodeURIComponent(v.join('=').trim());
+    try { list[k.trim()] = decodeURIComponent(v.join('=').trim()); } catch { /* ignore malformed cookie */ }
   });
   return list;
 }
@@ -82,13 +108,14 @@ function getSessionUserId(req) {
   const token = cookies['dash_session'];
   if (!token) return null;
   const [userId, sig] = token.split('.');
-  if (!userId || sig !== signToken(userId)) return null;
+  if (!userId || !safeEqual(sig, signToken(userId))) return null;
   return userId;
 }
 
 function setSessionCookie(res, userId) {
   const token = `${userId}.${signToken(userId)}`;
-  res.setHeader('Set-Cookie', `dash_session=${encodeURIComponent(token)}; HttpOnly; SameSite=Strict; Max-Age=2147483647; Path=/`);
+  const secure = res.req?.secure ? '; Secure' : '';
+  res.setHeader('Set-Cookie', `dash_session=${encodeURIComponent(token)}; HttpOnly; SameSite=Strict; Max-Age=2147483647; Path=/${secure}`);
 }
 
 function requireAuth(req, res, next) {
@@ -124,8 +151,11 @@ const LOGIN_HTML = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Dash
 
 const VERIFY_PENDING_HTML = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Check your email</title><style>${PAGE_STYLE}</style></head>
 <body><div class="box"><h2>Check your email</h2><p class="sub">We sent a verification link to <strong>{{EMAIL}}</strong>. Click it to activate your account.</p>
-<div class="info">Didn't receive it? Check your spam folder, or <a class="link" href="/resend-verification?email={{EMAIL}}" style="display:inline">resend</a>.</div>
+<div class="info">Didn't receive it? Check your spam folder, or <a class="link" href="/resend-verification?email={{EMAIL_URL}}" style="display:inline">resend</a>.</div>
 </div></body></html>`;
+const verifyPendingPage = email => VERIFY_PENDING_HTML
+  .replace(/\{\{EMAIL\}\}/g, () => escHtml(email))
+  .replace(/\{\{EMAIL_URL\}\}/g, () => escHtml(encodeURIComponent(email)));
 
 const FORGOT_HTML = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Forgot password</title><style>${PAGE_STYLE}</style></head>
 <body><div class="box"><h2>Forgot password</h2><p class="sub">Enter your username or email and we'll send a reset link.</p>
@@ -162,6 +192,22 @@ const r2 = new S3Client({
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024 } });
 
 app.use(express.json({ limit: '2mb' }));
+
+// Area/record/review writes read the whole DB, change it, and write it all back.
+// Run them one at a time so two overlapping saves can't overwrite each other.
+let dbWriteChain = Promise.resolve();
+const DB_WRITE_PATHS = /^\/api\/(areas|records|reviews)(\/|$)/;
+app.use((req, res, next) => {
+  if (req.method === 'GET' || !DB_WRITE_PATHS.test(req.path) || req.path.endsWith('/parse-statement')) return next();
+  dbWriteChain = dbWriteChain.then(() => new Promise(release => {
+    let done = false;
+    const finish = () => { if (!done) { done = true; release(); } };
+    res.on('finish', finish);
+    res.on('close', finish);
+    setTimeout(finish, 30000).unref(); // never let a hung handler block all saves
+    next();
+  }));
+});
 app.use(express.urlencoded({ extended: false }));
 
 // First-run + auth routes (unprotected)
@@ -180,7 +226,7 @@ app.get('/setup', async (req, res) => {
   res.send(SETUP_HTML.replace('{{ERROR}}', ''));
 });
 
-app.post('/setup', async (req, res) => {
+app.post('/setup', rateLimit(10, 15*60*1000), async (req, res) => {
   const err = t => res.send(SETUP_HTML.replace('{{ERROR}}', t));
   const hasUser = await dbLayer.hasAnyUser().catch(() => false);
   if (hasUser) return res.redirect('/');
@@ -197,8 +243,8 @@ app.post('/setup', async (req, res) => {
   await dbLayer.createUser({ id, name: name.trim(), username: username.trim().toLowerCase(), email: email.trim().toLowerCase(), passwordHash, verificationToken });
   if (verificationToken) {
     const link = `${APP_URL}/verify-email?token=${verificationToken}`;
-    await sendEmail(email.trim(), 'Verify your Dashboard account', `<p>Hi ${name.trim()},</p><p>Click the link below to verify your email and activate your account:</p><p><a href="${link}">${link}</a></p>`);
-    return res.send(VERIFY_PENDING_HTML.replace(/\{\{EMAIL\}\}/g, email.trim()));
+    await sendEmail(email.trim(), 'Verify your Dashboard account', `<p>Hi ${escHtml(name.trim())},</p><p>Click the link below to verify your email and activate your account:</p><p><a href="${link}">${link}</a></p>`);
+    return res.send(verifyPendingPage(email.trim()));
   }
   // No SendGrid — auto-verify and sign in
   setSessionCookie(res, id);
@@ -214,7 +260,7 @@ app.get('/verify-email', async (req, res) => {
   res.redirect('/');
 });
 
-app.get('/resend-verification', async (req, res) => {
+app.get('/resend-verification', rateLimit(5, 15*60*1000), async (req, res) => {
   const { email } = req.query;
   if (!email) return res.redirect('/login');
   const user = await dbLayer.getUserByUsernameOrEmail(email);
@@ -224,7 +270,7 @@ app.get('/resend-verification', async (req, res) => {
     const link = `${APP_URL}/verify-email?token=${token}`;
     await sendEmail(user.email, 'Verify your Dashboard account', `<p>Click below to verify your email:</p><p><a href="${link}">${link}</a></p>`);
   }
-  res.send(VERIFY_PENDING_HTML.replace(/\{\{EMAIL\}\}/g, email));
+  res.send(verifyPendingPage(String(email)));
 });
 
 app.get('/login', async (req, res) => {
@@ -232,7 +278,7 @@ app.get('/login', async (req, res) => {
   res.send(LOGIN_HTML.replace('{{ERROR}}', ''));
 });
 
-app.post('/login', async (req, res) => {
+app.post('/login', rateLimit(10, 15*60*1000), async (req, res) => {
   const { identifier, password } = req.body;
   const hasUser = await dbLayer.hasAnyUser().catch(() => false);
   if (!hasUser) return res.redirect('/setup');
@@ -261,7 +307,7 @@ app.get('/forgot-password', (req, res) => {
   res.send(FORGOT_HTML.replace('{{ERROR}}', '').replace('{{SUCCESS}}', ''));
 });
 
-app.post('/forgot-password', async (req, res) => {
+app.post('/forgot-password', rateLimit(5, 15*60*1000), async (req, res) => {
   const { identifier } = req.body;
   const ok = FORGOT_HTML.replace('{{ERROR}}', '').replace('{{SUCCESS}}', 'If that account exists, a reset link has been sent.');
   if (!identifier?.trim()) return res.send(ok);
@@ -281,12 +327,12 @@ app.get('/reset-password', async (req, res) => {
   if (!token) return res.redirect('/login');
   const user = await dbLayer.getUserByResetToken(token);
   if (!user) return res.send(`<p style="color:#f87171;font-family:system-ui;padding:40px">Reset link has expired. <a href="/forgot-password">Request a new one</a></p>`);
-  res.send(RESET_HTML.replace('{{TOKEN}}', token).replace('{{ERROR}}', ''));
+  res.send(RESET_HTML.replace('{{TOKEN}}', () => escHtml(token)).replace('{{ERROR}}', ''));
 });
 
-app.post('/reset-password', async (req, res) => {
+app.post('/reset-password', rateLimit(10, 15*60*1000), async (req, res) => {
   const { token, password, confirm } = req.body;
-  const err = t => res.send(RESET_HTML.replace('{{TOKEN}}', token).replace('{{ERROR}}', t));
+  const err = t => res.send(RESET_HTML.replace('{{TOKEN}}', () => escHtml(token)).replace('{{ERROR}}', t));
   if (!token) return res.redirect('/login');
   const user = await dbLayer.getUserByResetToken(token);
   if (!user) return err('Reset link has expired. <a href="/forgot-password" style="color:#3b82f6">Request a new one</a>');
@@ -340,9 +386,13 @@ async function submit() {
 </script></body></html>`);
 });
 
-app.post('/api/waitlist', async (req, res) => {
-  const { name, email } = req.body;
+app.post('/api/waitlist', rateLimit(5, 60*60*1000), async (req, res) => {
+  const name = String(req.body?.name || '').trim();
+  const email = String(req.body?.email || '').trim();
   if (!name || !email) return res.status(400).json({ error: 'Name and email required' });
+  if (name.length > 100 || email.length > 254 || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email)) {
+    return res.status(400).json({ error: 'Please enter a valid name and email' });
+  }
   const id = 'wl-' + Date.now().toString(36) + '-' + crypto.randomBytes(4).toString('hex');
   try {
     await dbLayer.createWaitlistEntry({ id, name, email });
@@ -350,8 +400,8 @@ app.post('/api/waitlist', async (req, res) => {
     try {
       await sendEmail(
         ADMIN_EMAIL,
-        `New waitlist request: ${name}`,
-        `<p><b>${name}</b> (${email}) has requested access to the dashboard.</p>
+        `New waitlist request: ${name.replace(/[\r\n]/g, ' ')}`,
+        `<p><b>${escHtml(name)}</b> (${escHtml(email)}) has requested access to the dashboard.</p>
          <p style="margin-top:16px"><a href="${approveUrl}" style="background:#3b82f6;color:#fff;padding:10px 20px;border-radius:8px;text-decoration:none;font-weight:600;display:inline-block">Approve & provision</a></p>
          <p style="margin-top:12px;font-size:12px;color:#888">Or copy this link: ${approveUrl}</p>`
       );
@@ -366,10 +416,10 @@ app.post('/api/waitlist', async (req, res) => {
 
 app.get('/api/waitlist/:id/approve', async (req, res) => {
   const token = req.query.token;
-  if (!ADMIN_TOKEN || token !== ADMIN_TOKEN) return res.status(401).send('Unauthorized');
+  if (!isAdminToken(token)) return res.status(401).send('Unauthorized');
   const entry = await dbLayer.getWaitlistEntry(req.params.id);
   if (!entry) return res.status(404).send('Waitlist entry not found');
-  if (entry.status === 'approved') return res.send(`<html><body style="font-family:sans-serif;padding:40px;background:#0d0d0d;color:#e2e2e2"><h2>Already approved</h2><p>${entry.name} was already provisioned.</p></body></html>`);
+  if (entry.status === 'approved') return res.send(`<html><body style="font-family:sans-serif;padding:40px;background:#0d0d0d;color:#e2e2e2"><h2>Already approved</h2><p>${escHtml(entry.name)} was already provisioned.</p></body></html>`);
   const { name, email } = entry;
 
   // Check for existing in-progress tenant (partial provisioning from a previous attempt)
@@ -449,19 +499,19 @@ app.get('/api/waitlist/:id/approve', async (req, res) => {
     await dbLayer.updateWaitlistStatus(req.params.id, 'approved');
     try {
       await sendEmail(email, 'Your Dashboard is ready',
-        `<p>Hi ${name},</p><p>Your personal dashboard is ready at:</p><p style="margin:16px 0"><a href="${serviceUrl}" style="background:#3b82f6;color:#fff;padding:10px 20px;border-radius:8px;text-decoration:none;font-weight:600;display:inline-block">${serviceUrl}</a></p><p>Click the link to create your account and get started.</p>`
+        `<p>Hi ${escHtml(name)},</p><p>Your personal dashboard is ready at:</p><p style="margin:16px 0"><a href="${escHtml(serviceUrl)}" style="background:#3b82f6;color:#fff;padding:10px 20px;border-radius:8px;text-decoration:none;font-weight:600;display:inline-block">${escHtml(serviceUrl)}</a></p><p>Click the link to create your account and get started.</p>`
       );
     } catch (emailErr) {
       console.error('[provision] welcome email failed:', emailErr.message);
     }
     res.send(`<html><body style="font-family:sans-serif;padding:40px;background:#0d0d0d;color:#e2e2e2">
       <h2 style="color:#4caf7d">✓ Provisioned</h2>
-      <p style="margin-top:12px">${name} (${email}) has been provisioned.</p>
-      <p style="margin-top:8px;color:#888">Service: <a href="${serviceUrl}" style="color:#3b82f6">${serviceUrl}</a></p>
+      <p style="margin-top:12px">${escHtml(name)} (${escHtml(email)}) has been provisioned.</p>
+      <p style="margin-top:8px;color:#888">Service: <a href="${escHtml(serviceUrl)}" style="color:#3b82f6">${escHtml(serviceUrl)}</a></p>
       <p style="margin-top:8px;color:#888">Welcome email sent. Render will finish deploying in ~2 minutes.</p>
     </body></html>`);
   } catch (err) {
-    res.status(500).send(`<html><body style="font-family:sans-serif;padding:40px;background:#0d0d0d;color:#e2e2e2"><h2 style="color:#e05555">Error</h2><p>${err.message}</p></body></html>`);
+    res.status(500).send(`<html><body style="font-family:sans-serif;padding:40px;background:#0d0d0d;color:#e2e2e2"><h2 style="color:#e05555">Error</h2><p>${escHtml(err.message)}</p></body></html>`);
   }
 });
 
@@ -803,7 +853,7 @@ function initDB() {
 // ── ADMIN PANEL ───────────────────────────────────────────────────────────────
 function requireAdmin(req, res, next) {
   const token = req.headers['x-admin-token'] || req.query.token;
-  if (!ADMIN_TOKEN || token !== ADMIN_TOKEN) return res.status(401).json({ error: 'Unauthorized' });
+  if (!isAdminToken(token)) return res.status(401).json({ error: 'Unauthorized' });
   next();
 }
 
@@ -855,6 +905,7 @@ if (TOKEN) localStorage.setItem('admin_token', TOKEN);
 // Keep URL clean after first load
 if (new URLSearchParams(location.search).get('token')) history.replaceState({}, '', '/admin');
 const H = { 'Content-Type': 'application/json', 'x-admin-token': TOKEN };
+const esc = v => (v==null?'':String(v)).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 
 async function loadPending() {
   const res = await fetch('/admin/api/pending-templates', { headers: H });
@@ -863,12 +914,12 @@ async function loadPending() {
   if (!list.length) { el.innerHTML = '<div style="color:#444;font-size:13px">No pending submissions.</div>'; return; }
   el.innerHTML = '<table><thead><tr><th>Name</th><th>Description</th><th>Submitted</th><th>Status</th><th></th></tr></thead><tbody>' +
     list.map(t => \`<tr>
-      <td>\${t.name} <span style="font-size:11px;color:#555">\${t.icon||''}</span></td>
-      <td style="color:#888">\${t.description||'—'}</td>
+      <td>\${esc(t.name)} <span style="font-size:11px;color:#555">\${esc(t.icon)}</span></td>
+      <td style="color:#888">\${esc(t.description||'—')}</td>
       <td style="color:#555">\${t.submitted_at?.slice(0,10)||'—'}</td>
-      <td><span class="badge badge-\${t.status}">\${t.status}</span></td>
+      <td><span class="badge badge-\${esc(t.status)}">\${esc(t.status)}</span></td>
       <td>
-        \${t.status==='pending'?\`<button onclick="setStatus('\${t.id}','approved')">Approve</button><button class="danger" onclick="setStatus('\${t.id}','denied')">Deny</button>\`:''}
+        \${t.status==='pending'?\`<button onclick="setStatus('\${esc(t.id)}','approved')">Approve</button><button class="danger" onclick="setStatus('\${esc(t.id)}','denied')">Deny</button>\`:''}
       </td>
     </tr>\`).join('') + '</tbody></table>';
 }
@@ -885,9 +936,9 @@ async function loadWaitlist() {
   if (!list.length) { el.innerHTML = '<div style="color:#444;font-size:13px;padding:4px 0">No waitlist requests yet. Share <b>/join</b> to get signups.</div>'; return; }
   el.innerHTML = '<div class="card" style="padding:0;overflow:hidden"><table><thead><tr><th>Name</th><th>Email</th><th>Status</th><th>Requested</th><th></th></tr></thead><tbody>' +
     list.map(w => \`<tr>
-      <td>\${w.name}</td>
-      <td style="color:#888">\${w.email}</td>
-      <td><span class="badge badge-\${w.status==='approved'?'approved':w.status==='denied'?'denied':'pending'}">\${w.status}</span></td>
+      <td>\${esc(w.name)}</td>
+      <td style="color:#888">\${esc(w.email)}</td>
+      <td><span class="badge badge-\${w.status==='approved'?'approved':w.status==='denied'?'denied':'pending'}">\${esc(w.status)}</span></td>
       <td style="color:#555">\${w.createdAt?.slice(0,10)||'—'}</td>
       <td>
         \${w.status==='pending'?\`<button onclick="approveWaitlist('\${w.id}')">Approve</button><button class="danger" onclick="denyWaitlist('\${w.id}')">Deny</button>\`:''}
@@ -937,10 +988,10 @@ async function loadTenants() {
   if (!list.length) { el.innerHTML = '<div style="color:#444;font-size:13px;padding:4px 0">No tenants yet.</div>'; return; }
   el.innerHTML = '<div class="card" style="padding:0;overflow:hidden"><table><thead><tr><th>Name</th><th>Email</th><th>URL</th><th>Status</th><th>Created</th><th></th></tr></thead><tbody>' +
     list.map(t => \`<tr>
-      <td>\${t.name}</td>
-      <td style="color:#888">\${t.email}</td>
-      <td>\${t.serviceUrl ? \`<a href="\${t.serviceUrl}" target="_blank" style="color:#3b82f6">\${t.serviceUrl.replace('https://','')}</a>\` : '<span style="color:#555">pending</span>'}</td>
-      <td><span class="badge badge-\${t.status==='active'?'approved':t.status==='suspended'?'denied':'pending'}">\${t.status}</span></td>
+      <td>\${esc(t.name)}</td>
+      <td style="color:#888">\${esc(t.email)}</td>
+      <td>\${t.serviceUrl ? \`<a href="\${esc(t.serviceUrl)}" target="_blank" rel="noopener" style="color:#3b82f6">\${esc(t.serviceUrl.replace('https://',''))}</a>\` : '<span style="color:#555">pending</span>'}</td>
+      <td><span class="badge badge-\${t.status==='active'?'approved':t.status==='suspended'?'denied':'pending'}">\${esc(t.status)}</span></td>
       <td style="color:#555">\${t.createdAt?.slice(0,10)||'—'}</td>
       <td>
         \${t.status==='active'?\`<button class="secondary" onclick="setTenantStatus('\${t.id}','suspended')">Suspend</button>\`:''}
@@ -979,14 +1030,14 @@ async function loadStats() {
   const res = await fetch('/admin/api/stats', { headers: H });
   const d = await res.json();
   const el = document.getElementById('stats-card');
-  if (d.error) { el.innerHTML = '<div style="color:#e05555">'+d.error+'</div>'; return; }
+  if (d.error) { el.innerHTML = '<div style="color:#e05555">'+esc(d.error)+'</div>'; return; }
   el.innerHTML = \`<table><thead><tr><th>Metric</th><th>Value</th></tr></thead><tbody>
     <tr><td>Areas</td><td>\${d.areas}</td></tr>
     <tr><td>Records</td><td>\${d.records}</td></tr>
     <tr><td>Reviews</td><td>\${d.reviews}</td></tr>
     <tr><td>Documents (R2 keys)</td><td>\${d.documents}</td></tr>
-    <tr><td>User name</td><td>\${d.userName||'—'}</td></tr>
-    <tr><td>Onboarding step</td><td>\${d.onboardingStep||'—'}</td></tr>
+    <tr><td>User name</td><td>\${esc(d.userName||'—')}</td></tr>
+    <tr><td>Onboarding step</td><td>\${esc(d.onboardingStep||'—')}</td></tr>
   </tbody></table>\`;
 }
 
@@ -997,9 +1048,9 @@ async function loadSchemaChanges() {
   if (!list.length) { el.innerHTML = '<div style="color:#444;font-size:13px">No schema changes yet.</div>'; return; }
   el.innerHTML = '<table><thead><tr><th>Schema</th><th>Action</th><th>Fields</th><th>Date</th><th></th></tr></thead><tbody>' +
     list.map(c => \`<tr style="opacity:\${c.reviewed?0.5:1}">
-      <td>\${c.schemaName} <span style="font-size:11px;color:#555">(\${c.schemaId})</span></td>
+      <td>\${esc(c.schemaName)} <span style="font-size:11px;color:#555">(\${esc(c.schemaId)})</span></td>
       <td><span class="badge badge-\${c.action==='created'?'approved':'pending'}">\${c.action}</span></td>
-      <td style="color:#888;font-size:11px">\${JSON.parse(typeof c.fields==='string'?c.fields:'[]').map(f=>f.label).join(', ')||'—'}</td>
+      <td style="color:#888;font-size:11px">\${JSON.parse(typeof c.fields==='string'?c.fields:'[]').map(f=>esc(f.label)).join(', ')||'—'}</td>
       <td style="color:#555">\${c.createdAt?.slice(0,10)||'—'}</td>
       <td>\${!c.reviewed?\`<button onclick="markReviewed('\${c.id}')">Mark reviewed</button>\`:'<span style="color:#4caf50">✓</span>'}</td>
     </tr>\`).join('') + '</tbody></table>';
@@ -1019,7 +1070,7 @@ loadSchemaChanges();
 
 app.get('/admin', (req, res) => {
   const token = req.query.token;
-  if (!ADMIN_TOKEN || token !== ADMIN_TOKEN) return res.status(401).send('Unauthorized');
+  if (!isAdminToken(token)) return res.status(401).send('Unauthorized');
   res.send(ADMIN_HTML);
 });
 
@@ -1149,7 +1200,7 @@ app.post('/admin/api/provision', requireAdmin, async (req, res) => {
     // 4. Send welcome email
     try {
       await sendEmail(email, 'Your Dashboard is ready',
-        `<p>Hi ${name},</p><p>Your personal dashboard is ready at:</p><p><a href="${serviceUrl}">${serviceUrl}</a></p><p>Visit the link to create your account and get started.</p>`
+        `<p>Hi ${escHtml(name)},</p><p>Your personal dashboard is ready at:</p><p><a href="${escHtml(serviceUrl)}">${escHtml(serviceUrl)}</a></p><p>Visit the link to create your account and get started.</p>`
       );
     } catch (emailErr) {
       console.error('[provision] welcome email failed:', emailErr.message);
